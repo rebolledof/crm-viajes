@@ -19,13 +19,13 @@ const dangerClass = "inline-flex items-center justify-center gap-2 rounded borde
 function opportunityLine(plan: SendPlan) {
   switch (plan.reason) {
     case "mueve":
-      return <>La oportunidad pasa de «{plan.stageName}» a <strong>«{plan.target?.name}»</strong> y arranca su seguimiento automático.</>;
+      return <>El viaje pasa de «{plan.stageName}» a <strong>«{plan.target?.name}»</strong> y arrancan sus tareas automáticas.</>;
     case "ya_despues":
-      return <>La oportunidad sigue en «{plan.stageName}»: ya está en «Propuesta enviada» o después.</>;
+      return <>El viaje sigue en «{plan.stageName}»: ya está en «Propuesta enviada» o después.</>;
     case "cerrada":
-      return <>La oportunidad está cerrada («{plan.stageName}») y no cambia de etapa.</>;
+      return <>El viaje está cerrado («{plan.stageName}») y no cambia de etapa.</>;
     case "sin_etapa":
-      return <>La oportunidad sigue en «{plan.stageName}»: el embudo de la agencia no tiene una etapa activa llamada «Propuesta enviada».</>;
+      return <>El viaje sigue en «{plan.stageName}»: el embudo de la agencia no tiene una etapa activa llamada «Propuesta enviada».</>;
   }
 }
 
@@ -106,7 +106,7 @@ export function ClientAnswer({ versionId, version, expired, bare }: { versionId:
           <ActionForm action={decideQuoteAction} className="flex flex-col gap-3 text-sm">
             <input type="hidden" name="versionId" value={versionId} />
             <input type="hidden" name="decision" value="aceptada" />
-            <p>La versión {version} queda como <strong>Aceptada</strong>, con tu nombre y la hora en la auditoría. No se puede deshacer. Después te ofrecemos marcar la oportunidad como ganada.</p>
+            <p>La versión {version} queda como <strong>Aceptada</strong>, con tu nombre y la hora en la auditoría. No se puede deshacer. Después te ofrecemos marcar el viaje como ganado.</p>
             <div className="flex flex-wrap justify-end gap-2">
               <CancelDialogButton className={secondaryButtonClass} />
               <PendingButton className={buttonClass}>Sí, la aceptó</PendingButton>
@@ -143,7 +143,7 @@ export function WinOffer({ opportunityId, wonStageId, number, version, versionId
   return (
     <section id="ganada" className="rounded border-2 border-emerald-300 bg-surface p-4 shadow-[0_2px_2px_rgba(0,0,0,0.05)]">
       <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-        <Icon name="done" className="size-5 text-emerald-700" /> ¿Marcamos la oportunidad como ganada?
+        <Icon name="done" className="size-5 text-emerald-700" /> ¿Marcamos el viaje como ganado?
       </h2>
       <p className="mt-1 mb-3 text-sm text-slate-600">El cliente aceptó. Si ya cerraste la venta, escribe la evidencia (por ejemplo, el número de reserva o el abono).</p>
       <ActionForm action={moveOpportunityAction} className="flex flex-col gap-3">

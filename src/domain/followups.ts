@@ -7,10 +7,10 @@ import type { Role } from "./permissions";
 export const FOLLOWUP_TRIGGERS = ["creada", "etapa", "ganada", "perdida"] as const;
 export type FollowupTrigger = (typeof FOLLOWUP_TRIGGERS)[number];
 export const TRIGGER_LABELS: Record<FollowupTrigger, string> = {
-  creada: "Se crea una oportunidad",
-  etapa: "La oportunidad entra en una etapa",
-  ganada: "La oportunidad se gana",
-  perdida: "La oportunidad se pierde",
+  creada: "Se crea un viaje",
+  etapa: "El viaje entra en una etapa",
+  ganada: "El viaje se gana",
+  perdida: "El viaje se pierde",
 };
 
 export const EDIT_LEVELS = ["bloqueada", "ajustable", "libre"] as const;
@@ -108,13 +108,13 @@ export function channelBlock(kind: string, c: ContactChannels | undefined): stri
   if (!c) return null;
   if (kind === "whatsapp") {
     if (!c.whatsappAllowed) return "El cliente retiró el permiso para recibir WhatsApp. Usa otro canal y registra el resultado, o actualiza el permiso en su ficha si lo volvió a dar.";
-    if (!c.phone && c.phoneUnverified) return "El teléfono llegó por el formulario web y está sin verificar. Confírmalo en la ficha del contacto para escribirle.";
-    if (!c.phone) return "El contacto no tiene teléfono. Agrégalo en su ficha para escribirle por WhatsApp.";
+    if (!c.phone && c.phoneUnverified) return "El teléfono llegó por el formulario web y está sin verificar. Confírmalo en la ficha del cliente para escribirle.";
+    if (!c.phone) return "El cliente no tiene teléfono. Agrégalo en su ficha para escribirle por WhatsApp.";
   }
   if (kind === "correo") {
     if (!c.emailAllowed) return "El cliente retiró el permiso para recibir correos. Usa otro canal y registra el resultado, o actualiza el permiso en su ficha si lo volvió a dar.";
-    if (!c.email && c.emailUnverified) return "El correo llegó por el formulario web y está sin verificar. Confírmalo en la ficha del contacto para escribirle.";
-    if (!c.email) return "El contacto no tiene correo. Agrégalo en su ficha para escribirle.";
+    if (!c.email && c.emailUnverified) return "El correo llegó por el formulario web y está sin verificar. Confírmalo en la ficha del cliente para escribirle.";
+    if (!c.email) return "El cliente no tiene correo. Agrégalo en su ficha para escribirle.";
   }
   return null;
 }

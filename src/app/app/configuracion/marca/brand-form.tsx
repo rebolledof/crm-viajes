@@ -179,8 +179,8 @@ function BrandFields({ primary, accent, logoUrl, initials, agencyName }: Props) 
           </div>
           <div className="flex gap-1 border-b-[3px] border-brand bg-surface px-2 text-xs">
             <span className="-mb-[3px] border-b-[3px] border-accent bg-brand-softer px-2 py-1.5 font-semibold text-slate-900">Mi día</span>
-            <span className="px-2 py-1.5 text-slate-700">Contactos</span>
-            <span className="px-2 py-1.5 text-slate-700">Oportunidades</span>
+            <span className="px-2 py-1.5 text-slate-700">Clientes</span>
+            <span className="px-2 py-1.5 text-slate-700">Viajes</span>
           </div>
           <div className="flex flex-col gap-3 p-3">
             <div className="flex">

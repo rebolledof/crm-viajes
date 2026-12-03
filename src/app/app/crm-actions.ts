@@ -53,7 +53,7 @@ function failed(fd: FormData, f: Pick<Failure, "code" | "field">, extra: Partial
 }
 
 function duplicateLink(r: Failure): Partial<FormState> {
-  return r.code === "duplicate_contact" && r.detail ? { link: { href: `/app/contactos/${r.detail}`, label: "Abrir el contacto existente" } } : {};
+  return r.code === "duplicate_contact" && r.detail ? { link: { href: `/app/contactos/${r.detail}`, label: "Abrir el cliente existente" } } : {};
 }
 
 async function ctx() {

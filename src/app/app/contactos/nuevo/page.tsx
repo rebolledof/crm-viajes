@@ -16,9 +16,9 @@ export default async function NuevoContactoPage({ searchParams }: { searchParams
   const members = await withUser(getDb(), user, (tx) => activeMembers(tx, user.id, active.agencyId));
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader icon="users" eyebrow={<Link href="/app/contactos" className={linkButtonClass}>Contactos</Link>} title="Nuevo contacto" />
+      <PageHeader icon="users" eyebrow={<Link href="/app/contactos" className={linkButtonClass}>Clientes</Link>} title="Nuevo cliente" />
       <Flash sp={sp} />
-      <ContactForm action={createContactAction} members={members} values={{ ownerId: user.id }} submit="Crear contacto" />
+      <ContactForm action={createContactAction} members={members} values={{ ownerId: user.id }} submit="Crear cliente" />
     </div>
   );
 }

@@ -26,7 +26,7 @@ export function TemplateForm({ action, stages, values = {}, personal, submit }: 
       {personal && <input type="hidden" name="personal" value="true" />}
       <div className="sm:col-span-2">
         <Field label="Nombre">
-          <Input name="templateName" defaultValue={values.name ?? ""} required maxLength={80} placeholder="Propuesta enviada: seguimiento" />
+          <Input name="templateName" defaultValue={values.name ?? ""} required maxLength={80} placeholder="Propuesta enviada: llamar y escribir" />
         </Field>
       </div>
       <Field label="Cuándo se activa">

@@ -7,6 +7,15 @@
 - Pantalla de seguimientos: casilla en el formulario del paso y la marca "se marca hecha al responder en la Bandeja" en la lista de pasos.
 - Pruebas: `tests/integration/lo-que-sigue.test.ts` (AC-600 a AC-605) y `tests/unit/lo-que-sigue.test.ts`.
 
-## Parte B y C
+## Parte B · Mi día "Lo que sigue" y las cinco palabras
 
-Se detallan al empezar cada parte.
+- Reglas puras en `src/domain/next-up.ts`: grupo (Ahora, Hoy, Más adelante), orden (en Ahora primero los sin responder; luego lo que vence antes; un viaje sin tarea al final de Hoy), acción de cada cosa y una fila por cliente con "y N cosas más". `mostUrgent` es la misma regla para la ficha (parte C).
+- Servidor `src/server/next-up.ts`: `collectNextUp` junta mensajes abiertos (míos o sin asignar), tareas abiertas mías, cotizaciones enviadas que vencen en 2 días (las mismas reglas que "Cotizaciones por vencer") y viajes míos abiertos sin tarea. Lectura no ve mensajes porque no responde. Sirve también para un cliente (parte C).
+- Pantalla `src/app/app/page.tsx` y `next-up-ui.tsx`: cada fila es un `<details>`; el resumen trae cliente, etiqueta, viaje y etapa, cuándo y el botón; al abrirla se ve la tarea con "Marcar hecha" y lo demás del cliente. En el celular solo la primera fila muestra el botón en el resumen. Se quitan el plan de 5 pasos y las tarjetas anteriores (decisión 1).
+- "¿Qué es cada cosa?": migración `20261205000000_lo_que_sigue.sql` (columna `user_preferences.hide_word_guide`, solo aditiva; RLS de la tabla ya limita a la propia fila).
+- Cinco palabras: los textos visibles cambian con un cambio automático que solo toca textos (no rutas ni códigos), revisado a mano por concordancia (el viaje, el mensaje). "Seguimientos" pasa a "Tareas automáticas" en el menú de configuración, que se llama "Configuración" y lo ven todos (los asesores tienen plantillas personales). El tipo de tarea "Seguimiento" se muestra como "Retomar".
+- Pruebas: `tests/integration/lo-que-sigue-b.test.ts` (AC-610 a AC-613, AC-615), `tests/unit/lo-que-sigue.test.ts` (reglas) y `tests/unit/cinco-palabras.test.ts` (AC-614: recorre los textos de la interfaz con el analizador de TypeScript y revisa el menú). AC-616 se revisó en el navegador (escritorio y 375 px, con teclado).
+
+## Parte C
+
+Se detalla al empezar.

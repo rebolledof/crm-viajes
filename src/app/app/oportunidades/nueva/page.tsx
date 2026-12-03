@@ -23,14 +23,14 @@ export default async function NuevaOportunidadPage({ searchParams }: { searchPar
   );
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader icon="plane" eyebrow={<Link href={`/app/contactos/${contactId}`} className={linkButtonClass}>{detail.contact.fullName}</Link>} title="Nueva oportunidad" />
+      <PageHeader icon="plane" eyebrow={<Link href={`/app/contactos/${contactId}`} className={linkButtonClass}>{detail.contact.fullName}</Link>} title="Nuevo viaje" />
       <Flash sp={sp} />
       <OpportunityForm
         action={createOpportunityAction}
         members={members}
         stages={stages.filter((s) => s.kind === "abierta")}
         values={{ contactId, ownerId: detail.contact.ownerId ?? user.id }}
-        submit="Crear oportunidad"
+        submit="Crear viaje"
       />
     </div>
   );

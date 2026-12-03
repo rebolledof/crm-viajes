@@ -64,7 +64,7 @@ export default async function OportunidadPage({ params, searchParams }: { params
         icon="plane"
         eyebrow={
           <>
-            <Link href="/app/oportunidades" className={linkButtonClass}>Oportunidades</Link>
+            <Link href="/app/oportunidades" className={linkButtonClass}>Viajes</Link>
             {" / "}
             <Link href={`/app/contactos/${o.contactId}`} className={linkButtonClass}>{data.contactName}</Link>
           </>
@@ -101,12 +101,12 @@ export default async function OportunidadPage({ params, searchParams }: { params
                 <Icon name="arrow" className="size-5 text-accent-text" />
                 ¿Cuál es el siguiente paso con {data.contactName}?
               </h2>
-              <p className="mt-1 mb-3 text-sm text-slate-600">Terminaste la última tarea de esta oportunidad. Programa lo que sigue para que no se quede sin seguimiento.</p>
+              <p className="mt-1 mb-3 text-sm text-slate-600">Terminaste la última tarea de este viaje. Programa lo que sigue para que no se quede sin tarea.</p>
               <NewTaskForm contactId={o.contactId} opportunityId={o.id} members={members} userId={user.id} back={back} now={now} />
               <p className="mt-3 text-sm text-slate-600">
                 ¿Todavía no sabes qué sigue?{" "}
                 <Link href={back} className={linkButtonClass}>Lo defino después</Link>
-                {" "}y la oportunidad quedará en «Sin siguiente paso» de Mi día para que no se olvide.
+                {" "}y el viaje quedará en «Sin siguiente paso» de Mi día para que no se olvide.
               </p>
             </section>
           )}
@@ -120,9 +120,9 @@ export default async function OportunidadPage({ params, searchParams }: { params
             ) : (
               <div className="py-4">
                 {open ? (
-                  <Notice tone="error">Esta oportunidad no tiene siguiente paso. {canWrite ? "Crea una tarea abajo para no perder el seguimiento." : "Pídele al responsable que programe una tarea."}</Notice>
+                  <Notice tone="error">Este viaje no tiene siguiente paso. {canWrite ? "Crea una tarea abajo para no perder al cliente." : "Pídele al responsable que programe una tarea."}</Notice>
                 ) : (
-                  <Notice>La oportunidad está cerrada y no tiene tareas abiertas.</Notice>
+                  <Notice>El viaje está cerrado y no tiene tareas abiertas.</Notice>
                 )}
               </div>
             )}
@@ -176,15 +176,15 @@ export default async function OportunidadPage({ params, searchParams }: { params
           {canWrite && (
             <Card title="WhatsApp" icon="message">
               {contact.phones.length === 0 ? (
-                <Notice>El contacto no tiene teléfono. Agrégalo en la ficha del contacto.</Notice>
+                <Notice>El cliente no tiene teléfono. Agrégalo en la ficha del cliente.</Notice>
               ) : contact.phones.every((p) => p.unverified) ? (
-                <Notice>El teléfono llegó por el formulario web y está sin verificar. Confírmalo en la ficha del contacto para escribirle.</Notice>
+                <Notice>El teléfono llegó por el formulario web y está sin verificar. Confírmalo en la ficha del cliente para escribirle.</Notice>
               ) : !whatsappAllowed(contact.consents) ? (
-                <Notice tone="error">El contacto retiró el permiso de WhatsApp para atención del viaje.</Notice>
+                <Notice tone="error">El cliente retiró el permiso de WhatsApp para atención del viaje.</Notice>
               ) : (
                 <WhatsappButton contactId={o.contactId} opportunityId={o.id} draft={draft} />
               )}
-              <p className="mt-2 text-xs text-slate-500">El historial completo está en la ficha del contacto.</p>
+              <p className="mt-2 text-xs text-slate-500">El historial completo está en la ficha del cliente.</p>
             </Card>
           )}
         </div>

@@ -19,7 +19,7 @@ export default async function EditarOportunidadPage({ params, searchParams }: { 
   );
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader icon="plane" title={`Editar oportunidad de ${data.contactName}`} />
+      <PageHeader icon="plane" title={`Editar viaje de ${data.contactName}`} />
       <Flash sp={sp} />
       <OpportunityForm action={updateOpportunityAction} members={members} values={data.opp} submit="Guardar cambios" />
     </div>

@@ -82,7 +82,7 @@ export default async function CotizacionPage({ params, searchParams }: { params:
         icon="file"
         eyebrow={
           <>
-            Cotización N.º {formatQuoteNumber(q.number)} · Oportunidad{" "}
+            Cotización N.º {formatQuoteNumber(q.number)} · Viaje{" "}
             <Link href={`/app/oportunidades/${q.opportunity.id}`} className={linkButtonClass}>{q.opportunity.destination || "sin destino"}</Link>
             {" · "}
             <Link href={`/app/contactos/${q.opportunity.contactId}`} className={linkButtonClass}>{q.opportunity.contactName}</Link>
@@ -136,7 +136,7 @@ export default async function CotizacionPage({ params, searchParams }: { params:
             <Icon name="file" className="size-4" /> Descargar el PDF para el cliente
           </a>
           <span className="min-w-0 break-words text-slate-700 sm:flex-1">
-            La oportunidad está en «{q.opportunity.stageName}». <Link href={`/app/oportunidades/${q.opportunity.id}`} className="font-medium underline">Ver la oportunidad</Link>
+            El viaje está en «{q.opportunity.stageName}». <Link href={`/app/oportunidades/${q.opportunity.id}`} className="font-medium underline">Ver el viaje</Link>
           </span>
         </div>
       )}
@@ -423,7 +423,7 @@ function Review({ q, editable, now, plan, canAnswer }: { q: Screen; editable: bo
             )}
             <div className="mt-3 flex flex-wrap gap-2">
               <Link href="?paso=2" className={secondaryButtonClass}><Icon name="left" className="size-4" /> Condiciones</Link>
-              <Link href={`/app/oportunidades/${q.opportunity.id}`} className={secondaryButtonClass}>Volver a la oportunidad</Link>
+              <Link href={`/app/oportunidades/${q.opportunity.id}`} className={secondaryButtonClass}>Volver al viaje</Link>
             </div>
           </section>
         )}

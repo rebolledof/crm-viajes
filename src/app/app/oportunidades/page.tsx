@@ -30,7 +30,7 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
     <div className="flex flex-col gap-4">
       <PageHeader
         icon="kanban"
-        title="Oportunidades"
+        title="Viajes"
         actions={
         <nav aria-label="Vista" className="flex rounded-md border border-slate-300 bg-surface p-0.5 text-sm">
           {(["tablero", "lista"] as const).map((v) => (
@@ -46,7 +46,7 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
         </nav>
         }
       >
-        <p className="text-sm text-slate-600">Cada columna es un paso del proceso. Las oportunidades avanzan de izquierda a derecha hasta cerrarse.</p>
+        <p className="text-sm text-slate-600">Cada columna es un paso del proceso. Los viajes avanzan de izquierda a derecha hasta cerrarse.</p>
       </PageHeader>
       <form role="search" className="flex flex-wrap items-end gap-2 text-sm">
         <input type="hidden" name="vista" value={view} />
@@ -57,8 +57,8 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
         <div className="flex flex-col gap-1">
           <label htmlFor="responsable" className="text-slate-700">Responsable</label>
           <select id="responsable" name="responsable" defaultValue={owner} className={inputClass}>
-            <option value="mias">Mías</option>
-            <option value="todas">Todas</option>
+            <option value="mias">Míos</option>
+            <option value="todas">Todos</option>
             {members.map((m) => (
               <option key={m.userId} value={m.userId}>{m.email}</option>
             ))}
@@ -69,15 +69,15 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
       </form>
       <Flash sp={sp} />
       <p className="text-sm text-slate-600">
-        Para crear una oportunidad abre la ficha del contacto. <Link href="/app/contactos" className={linkButtonClass}>Ir a contactos</Link>
+        Para crear un viaje abre la ficha del cliente. <Link href="/app/contactos" className={linkButtonClass}>Ir a Clientes</Link>
       </p>
       {opps.length === 0 && (
         <Notice>
           {q
-            ? `No hay oportunidades que coincidan con «${q}». Revisa la escritura, prueba con el destino o el teléfono, o elige "Todas" en Responsable.`
+            ? `No hay viajes que coincidan con «${q}». Revisa la escritura, prueba con el destino o el teléfono, o elige "Todos" en Responsable.`
             : owner === "todas"
-              ? "Todavía no hay oportunidades. Ábrelas desde la ficha de un contacto."
-              : 'No tienes oportunidades a tu nombre. Elige "Todas" en Responsable para ver las del equipo.'}
+              ? "Todavía no hay viajes. Ábrelos desde la ficha de un cliente."
+              : 'No tienes viajes a tu nombre. Elige "Todos" en Responsable para ver los del equipo.'}
         </Notice>
       )}
       {view === "lista" ? (
@@ -103,7 +103,7 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
                     </h2>
                     {s.goal && <p className="mt-0.5 text-xs text-slate-600"><span className="font-medium">Meta:</span> {s.goal}</p>}
                   </header>
-                  {list.length === 0 && <p className="px-1 py-3 text-center text-xs text-slate-600">Sin oportunidades en esta etapa.</p>}
+                  {list.length === 0 && <p className="px-1 py-3 text-center text-xs text-slate-600">Sin viajes en esta etapa.</p>}
                   {list.map((o) => (
                     <OpportunityCard key={o.id} o={o} members={members} />
                   ))}
@@ -140,7 +140,7 @@ function NextAction({ o }: { o: Opp }) {
 function OpportunityList({ opps, members, stageNames }: { opps: Opp[]; members: Member[]; stageNames: Map<string, string> }) {
   return (
     <>
-      <p className="text-sm text-slate-600" role="status">{opps.length === 1 ? "1 oportunidad" : `${opps.length} oportunidades`}</p>
+      <p className="text-sm text-slate-600" role="status">{opps.length === 1 ? "1 viaje" : `${opps.length} viajes`}</p>
       <ul className="flex flex-col gap-2 md:hidden">
         {opps.map((o) => (
           <li key={o.id}>

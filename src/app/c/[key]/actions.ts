@@ -18,7 +18,7 @@ export type ChatStartState = FormState & { token?: string; received?: boolean };
 const CHAT_ERRORS = {
   channel_closed: "Este chat no está recibiendo mensajes ahora. Escríbele a la agencia por WhatsApp o por correo.",
   rate_limited: "Recibimos muchos mensajes seguidos. Espera unos minutos y vuelve a intentarlo; lo que escribiste se conserva.",
-  not_found: "Esta conversación ya no está disponible. Escribe de nuevo para empezar otra.",
+  not_found: "Este chat ya no está disponible. Escribe de nuevo para empezar otro.",
   failed: "No pudimos enviar tu mensaje. Revisa tu conexión e inténtalo de nuevo; lo que escribiste se conserva.",
 } as const;
 

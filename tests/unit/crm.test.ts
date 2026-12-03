@@ -157,10 +157,10 @@ describe("auditoría en lenguaje de la agencia", async () => {
   it("muestra el cambio de etapa y el motivo en lenguaje de la agencia (AC-212)", () => {
     const e = { objectType: "opportunity", objectId: "x", reason: "Cliente lo pidió" };
     expect(describeAudit({ ...e, action: "opportunity.stage_changed", changes: { de: "Nuevo", a: "Perdido", motivo: "precio", nota: null } })).toEqual({
-      text: "Movió una oportunidad de «Nuevo» a «Perdido»",
+      text: "Movió un viaje de «Nuevo» a «Perdido»",
       details: ["Motivo de pérdida: Precio", "Razón: Cliente lo pidió"],
     });
-    expect(describeAudit({ ...e, action: "contact.updated", changes: { fullName: "Ana", ownerId: null }, reason: null }).text).toBe("Editó el contacto «Ana»");
+    expect(describeAudit({ ...e, action: "contact.updated", changes: { fullName: "Ana", ownerId: null }, reason: null }).text).toBe("Editó el cliente «Ana»");
     expect(describeAudit({ ...e, action: "task.completed", changes: {}, reason: null }).text).toBe("Completó una tarea");
   });
 });

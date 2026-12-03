@@ -256,6 +256,7 @@ export const userPreferences = pgTable("user_preferences", {
   navLayout: text("nav_layout").notNull().default("top"),
   navCollapsed: boolean("nav_collapsed").notNull().default(false),
   theme: text("theme").notNull().default("light"),
+  hideWordGuide: boolean("hide_word_guide").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

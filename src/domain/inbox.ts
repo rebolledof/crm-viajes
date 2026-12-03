@@ -36,7 +36,7 @@ export const STEP_LABELS: Record<ConversationStep, string> = {
   tomar: "Tomar",
   responder: "Responder",
   esperando: "Esperando al cliente",
-  crear_oportunidad: "Crear oportunidad",
+  crear_oportunidad: "Crear viaje",
   resuelta: "Resuelta",
 };
 
@@ -73,7 +73,7 @@ export function conversationGuide(
         : "El cliente espera tu respuesta. Usa una respuesta guardada para ir más rápido.";
   const steps: Omit<GuideStep, "state">[] = [
     { key: "responde", title: "Responde", detail: responde },
-    { key: "oportunidad", title: hasOpp ? "Oportunidad vinculada" : "Crea la oportunidad", detail: hasOpp ? "La consulta ya está en el embudo." : "Si es una consulta de viaje, créala para seguirla en el embudo." },
+    { key: "oportunidad", title: hasOpp ? "Viaje vinculado" : "Crea el viaje", detail: hasOpp ? "La consulta ya está en el embudo." : "Si es una consulta de viaje, créalo para seguirlo en el embudo." },
     { key: "siguiente", title: "Programa el siguiente paso", detail: hasNext ? `Tiene ${c.openTasks === 1 ? "1 tarea abierta" : `${c.openTasks} tareas abiertas`}.` : "Agrega una tarea con fecha para no perder el hilo." },
   ];
   const done = [replied, hasOpp, hasNext];

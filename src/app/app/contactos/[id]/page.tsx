@@ -69,7 +69,7 @@ export default async function ContactoPage({ params, searchParams }: { params: P
     >
       {detail.openTasks.length === 0 ? (
         <div className="py-4">
-          <Notice>{current ? "No hay tareas abiertas. Crea la siguiente para no perder el seguimiento." : "No hay tareas abiertas. Crea una para recordar el próximo contacto."}</Notice>
+          <Notice>{current ? "No hay tareas abiertas. Crea la siguiente para no perder al cliente." : "No hay tareas abiertas. Crea una para no olvidar al cliente."}</Notice>
         </div>
       ) : (
         <ul>
@@ -85,9 +85,9 @@ export default async function ContactoPage({ params, searchParams }: { params: P
               primary={i === 0}
               extra={
                 t.opportunityId ? (
-                  <Link href={`/app/oportunidades/${t.opportunityId}`} className="text-brand-text hover:underline">Oportunidad: {oppLabel.get(t.opportunityId)}</Link>
+                  <Link href={`/app/oportunidades/${t.opportunityId}`} className="text-brand-text hover:underline">Viaje: {oppLabel.get(t.opportunityId)}</Link>
                 ) : (
-                  "Sin oportunidad"
+                  "Sin viaje"
                 )
               }
             />
@@ -112,9 +112,9 @@ export default async function ContactoPage({ params, searchParams }: { params: P
     <div className="flex flex-col gap-4">
       <PageHeader
         icon="users"
-        eyebrow={<Link href="/app/contactos" className={linkButtonClass}>Contactos</Link>}
+        eyebrow={<Link href="/app/contactos" className={linkButtonClass}>Clientes</Link>}
         title={c.fullName}
-        actions={canWrite && <Link href={`${back}/editar`} className={secondaryButtonClass}>Editar contacto</Link>}
+        actions={canWrite && <Link href={`${back}/editar`} className={secondaryButtonClass}>Editar cliente</Link>}
       >
         <p className="text-sm text-slate-600">
           Responsable: {memberName(members, c.ownerId)}
@@ -160,12 +160,12 @@ export default async function ContactoPage({ params, searchParams }: { params: P
           {taskList}
 
           <Card
-            title={`Oportunidades (${detail.opportunities.length})`}
+            title={`Viajes (${detail.opportunities.length})`}
             icon="kanban"
-            actions={canWrite && <Link href={`/app/oportunidades/nueva?contactId=${c.id}`} className={linkButtonClass}>Nueva oportunidad</Link>}
+            actions={canWrite && <Link href={`/app/oportunidades/nueva?contactId=${c.id}`} className={linkButtonClass}>Nuevo viaje</Link>}
           >
             {detail.opportunities.length === 0 ? (
-              <Notice>Este contacto no tiene oportunidades. Crea una cuando pida un viaje o una cotización.</Notice>
+              <Notice>Este cliente no tiene viajes. Crea uno cuando te pida un viaje o una cotización.</Notice>
             ) : (
               <ul className="flex flex-col">
                 {detail.opportunities.map((o) => (
@@ -238,7 +238,7 @@ export default async function ContactoPage({ params, searchParams }: { params: P
             ) : preferredPhone.unverified ? (
               <Notice>El teléfono llegó por el formulario web y está sin verificar. Confírmalo arriba, en Datos, para escribirle.</Notice>
             ) : !whatsappAllowed(detail.consents) ? (
-              <Notice tone="error">El contacto retiró el permiso de WhatsApp para atención del viaje.</Notice>
+              <Notice tone="error">El cliente retiró el permiso de WhatsApp para atención del viaje.</Notice>
             ) : canWrite ? (
               <WhatsappButton contactId={c.id} draft={draft} />
             ) : (
@@ -257,7 +257,7 @@ export default async function ContactoPage({ params, searchParams }: { params: P
             </thead>
             <tbody>
               {detail.consents.length === 0 && (
-                <tr><td colSpan={5} className="px-3 py-2 text-slate-600">Sin registros. Se asume permiso para atender el viaje que el contacto pidió.</td></tr>
+                <tr><td colSpan={5} className="px-3 py-2 text-slate-600">Sin registros. Se asume permiso para atender el viaje que el cliente pidió.</td></tr>
               )}
               {detail.consents.map((k) => (
                 <tr key={`${k.channel}-${k.purpose}`} className="border-t border-slate-100">

@@ -15,7 +15,7 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
       </p>
       <div className="flex flex-wrap items-center gap-4">
         <button type="button" onClick={reset} className={buttonClass}>Intentar de nuevo</button>
-        <Link href="/app/contactos" className={linkButtonClass}>Ir a Contactos</Link>
+        <Link href="/app/contactos" className={linkButtonClass}>Ir a Clientes</Link>
       </div>
     </div>
   );

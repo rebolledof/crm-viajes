@@ -34,7 +34,7 @@ export default async function SepararPage({ searchParams }: { searchParams: Sear
   if (typeof preview === "string" || !can(active.role, "crm.write")) {
     return (
       <div className="flex flex-col gap-3">
-        <PageHeader icon="users" title="Separar en un contacto nuevo" />
+        <PageHeader icon="users" title="Separar en un cliente nuevo" />
         <Notice tone="error">{typeof preview === "string" ? ERROR_MESSAGES[preview] : ERROR_MESSAGES.permission_denied}</Notice>
         <Link href={back} className={secondaryButtonClass + " self-start"}>Volver a la Bandeja</Link>
       </div>
@@ -49,10 +49,10 @@ export default async function SepararPage({ searchParams }: { searchParams: Sear
 
   return (
     <div className="flex flex-col gap-3">
-      <PageHeader icon="users" eyebrow={<Link href={back} className="hover:underline">← Volver a la conversación</Link>} title={`Crear el contacto de ${written}`} />
+      <PageHeader icon="users" eyebrow={<Link href={back} className="hover:underline">← Volver al mensaje</Link>} title={`Crear el cliente de ${written}`} />
       <Notice>
-        {written} escribió por {CHANNEL_LABELS[c.channel].toLowerCase()} el {fechaHora.format(c.createdAt)} con {matched}, que ya era de <b>{old}</b>. Si no es la misma persona, crea su propio contacto.
-        Nada se borra: solo cambia de contacto, y en el historial de los dos queda quién lo hizo.
+        {written} escribió por {CHANNEL_LABELS[c.channel].toLowerCase()} el {fechaHora.format(c.createdAt)} con {matched}, que ya era de <b>{old}</b>. Si no es la misma persona, crea su propio cliente.
+        Nada se borra: solo cambia de cliente, y en el historial de los dos queda quién lo hizo.
       </Notice>
       <ActionForm action={separateContactAction} className="flex flex-col gap-3">
         <input type="hidden" name="conversationId" value={c.id} />
@@ -108,9 +108,9 @@ export default async function SepararPage({ searchParams }: { searchParams: Sear
         <div className="flex flex-wrap items-start gap-2">
           {/* No se deshace con un botón: se pide confirmar (lista de usabilidad). */}
           <details className="group">
-            <summary className={`${buttonClass} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>Crear contacto y mover lo marcado</summary>
+            <summary className={`${buttonClass} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>Crear cliente y mover lo marcado</summary>
             <div className="mt-2 max-w-md rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-              <p>Se crea {written} y lo marcado pasa a su contacto. No hay botón para deshacerlo: habría que mover los datos a mano.</p>
+              <p>Se crea {written} y lo marcado pasa a su cliente. No hay botón para deshacerlo: habría que mover los datos a mano.</p>
               <button className={`${buttonClass} mt-2`}>Sí, crear y mover</button>
             </div>
           </details>

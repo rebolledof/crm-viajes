@@ -5,14 +5,14 @@ import { Notice } from "@/components/ui";
 import { openTaskAction, type OpenTaskState } from "./followup-actions";
 
 /** Un clic: abre WhatsApp (pestaña nueva) o el programa de correo con el mensaje de la tarea. */
-export function TaskOpenButton({ taskId, channel, back, blocked, compact, primary = true }: { taskId: string; channel: "whatsapp" | "correo"; back: string; blocked?: string | null; compact?: boolean; primary?: boolean }) {
+export function TaskOpenButton({ taskId, channel, back, blocked, compact, primary = true, label: forced }: { taskId: string; channel: "whatsapp" | "correo"; back: string; blocked?: string | null; compact?: boolean; primary?: boolean; label?: string }) {
   const [state, action, pending] = useActionState<OpenTaskState, FormData>(openTaskAction, {});
   useEffect(() => {
     if (!state.link) return;
     if (state.channel === "whatsapp") window.open(state.link, "_blank", "noopener,noreferrer");
     else window.location.href = state.link;
   }, [state.link, state.channel, state.at]);
-  const label = compact ? (channel === "whatsapp" ? "WhatsApp" : "Escribir correo") : channel === "whatsapp" ? "Abrir WhatsApp con el mensaje" : "Abrir correo con el mensaje";
+  const label = forced ?? (compact ? (channel === "whatsapp" ? "WhatsApp" : "Escribir correo") : channel === "whatsapp" ? "Abrir WhatsApp con el mensaje" : "Abrir correo con el mensaje");
   const title = channel === "whatsapp" ? "Abre WhatsApp con el mensaje de la tarea" : "Abre el correo con el mensaje de la tarea";
   // La acción principal de la fila va rellena; el resto, con borde, para que no compitan.
   const tone = !primary

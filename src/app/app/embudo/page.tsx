@@ -23,7 +23,7 @@ export default async function EmbudoPage({ searchParams }: { searchParams: Searc
     <div className="flex flex-col gap-4">
       <PageHeader icon="sliders" title="Etapas del embudo">
         <p className="text-sm text-slate-600">
-          Cada agencia define sus etapas. Una oportunidad puede saltar a cualquier etapa activa. Desactivar una etapa no mueve las oportunidades que ya están en ella.
+          Cada agencia define sus etapas. Un viaje puede saltar a cualquier etapa activa. Desactivar una etapa no mueve los viajes que ya están en ella.
           La meta de cada etapa le dice al asesor qué debe lograr antes de pasar a la siguiente.
         </p>
       </PageHeader>

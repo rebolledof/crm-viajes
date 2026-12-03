@@ -33,7 +33,7 @@ export default async function TareasPage({ searchParams }: { searchParams: Searc
     <p className="text-sm">
       <Link href={r.task.opportunityId ? `/app/oportunidades/${r.task.opportunityId}` : `/app/contactos/${r.task.contactId}`} className="text-sky-700 hover:underline">
         {r.contactName}
-        {r.task.opportunityId ? ` · ${r.destination || "Sin destino"}` : " · sin oportunidad"}
+        {r.task.opportunityId ? ` · ${r.destination || "Sin destino"}` : " · sin viaje"}
       </Link>
     </p>
   );
@@ -78,7 +78,7 @@ export default async function TareasPage({ searchParams }: { searchParams: Searc
 
       {rows.length === 0 && (
         <Notice>
-          No hay tareas con estos filtros. Las tareas se crean desde la ficha de un contacto o desde una oportunidad.
+          No hay tareas con estos filtros. Las tareas se crean desde la ficha de un cliente o desde un viaje.
         </Notice>
       )}
       {rows.length === 300 && <Notice>Se muestran las primeras 300. Usa los filtros para acotar.</Notice>}

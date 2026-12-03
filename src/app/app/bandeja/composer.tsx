@@ -132,7 +132,7 @@ export function Composer({
       />
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {state.sent && state.via === "chat" && (
-        <Notice tone="ok">Enviado. El cliente lo ve en la ventana del chat; la conversación queda en Pendiente.</Notice>
+        <Notice tone="ok">Enviado. El cliente lo ve en la ventana del chat; el mensaje queda en Pendiente.</Notice>
       )}
       {state.link && (
         <Notice tone="ok">
@@ -191,7 +191,7 @@ export function Composer({
             .filter((c) => c.blocked)
             .map((c) => `${VIA_NAME[c.via]}: ${c.blocked}`)
             .join(" ")}
-          {usable.length === 0 && " Agrega un teléfono o correo en la ficha del contacto para poder responder."}
+          {usable.length === 0 && " Agrega un teléfono o correo en la ficha del cliente para poder responder."}
         </p>
       )}
     </form>

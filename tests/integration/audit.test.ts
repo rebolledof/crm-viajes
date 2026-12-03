@@ -85,7 +85,7 @@ describe("auditoría legible", () => {
     const texts = events.map((e) => e.description.text);
     expect(texts).toContain("Activó la etapa «Esperando pago»");
     expect(texts).toContain("Completó la tarea «Confirmar fechas»");
-    expect(texts).toContain("Movió la oportunidad «Carolina Duarte · Santa Marta» de «Esperando pago» a «Perdido»");
+    expect(texts).toContain("Movió el viaje «Carolina Duarte · Santa Marta» de «Esperando pago» a «Perdido»");
     expect(texts).toContain("Desactivó la plantilla «Recordatorio de pago»");
     expect(events.find((e) => e.action === "followup.step_created")!.description.details).toContain("Cuándo: 1 día hábil después");
     expect(texts).toContain(`Quitó el acceso a ${otro.email}`);
