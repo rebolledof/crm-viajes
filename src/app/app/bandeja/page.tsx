@@ -537,7 +537,7 @@ function Identity({ detail, canAct, filter, justSeparated }: { detail: Detail; c
       <p className="flex items-start gap-2">
         <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
         <span>
-          <b>¿{c.writtenName} es {detail.contactName}?</b> Escribió con {matchPhone ? `el teléfono ${formatPhone(matchPhone)}` : `el correo ${matchEmail}`}, que ya es de {detail.contactName}. Confírmalo; mientras tanto puedes responder igual.
+          <b>¿{c.writtenName} es {detail.contactName}?</b> Escribió con {matchPhone ? `el teléfono ${formatPhone(matchPhone)}` : `el correo ${matchEmail}`}, que ya es de {detail.contactName}. Confírmalo. Mientras tanto, la respuesta solo puede ir al teléfono o correo con que escribió {c.writtenName}, si ya estaba confirmado.
         </span>
       </p>
       <div className="hidden lg:block">{comparison}</div>

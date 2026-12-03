@@ -209,6 +209,31 @@ export async function getConversation(tx: Tx, userId: string, agencyId: string, 
   };
 }
 
+/**
+ * Mientras no se confirme quién escribió (SPEC-005, H-1 de la prueba independiente), la respuesta
+ * va solo al teléfono o correo con que escribió esa persona, y solo si ya estaba confirmado en el
+ * cliente (D-14): nunca a otro dato del cliente ni a uno sin verificar.
+ */
+async function pendingReplyPhone(tx: Tx, c: { contactId: string; writtenPhone: string | null }): Promise<string> {
+  if (!c.writtenPhone) throw new AppError("identity_reply_blocked");
+  const [row] = await tx
+    .select({ e164: contactPhones.e164 })
+    .from(contactPhones)
+    .where(and(eq(contactPhones.contactId, c.contactId), eq(contactPhones.e164, c.writtenPhone), eq(contactPhones.unverified, false)));
+  if (!row) throw new AppError("phone_unverified");
+  return row.e164;
+}
+
+async function pendingReplyEmail(tx: Tx, c: { contactId: string; writtenEmail: string | null }): Promise<string> {
+  if (!c.writtenEmail) throw new AppError("identity_reply_blocked");
+  const [row] = await tx
+    .select({ email: contactEmails.email })
+    .from(contactEmails)
+    .where(and(eq(contactEmails.contactId, c.contactId), eq(contactEmails.email, c.writtenEmail), eq(contactEmails.unverified, false)));
+  if (!row) throw new AppError("email_unverified");
+  return row.email;
+}
+
 async function loadForUpdate(tx: Tx, agencyId: string, id: string) {
   requireIds(id);
   const [c] = await tx.select().from(conversations).where(and(eq(conversations.id, id), eq(conversations.agencyId, agencyId))).for("update");
@@ -302,11 +327,11 @@ export async function replyConversation(tx: Tx, userId: string, agencyId: string
   if (input.via === "chat") {
     // Responde a quien escribió en la ventana del chat: no depende del teléfono ni del correo.
   } else if (input.via === "whatsapp") {
-    const phone = await sendablePhone(tx, agencyId, c.contactId);
+    const phone = c.identityStatus === "por_confirmar" ? await pendingReplyPhone(tx, c) : await sendablePhone(tx, agencyId, c.contactId);
     if (withdrawn("whatsapp")) throw new AppError("whatsapp_blocked");
     link = whatsappLink(phone, body);
   } else {
-    const email = await sendableEmail(tx, agencyId, c.contactId);
+    const email = c.identityStatus === "por_confirmar" ? await pendingReplyEmail(tx, c) : await sendableEmail(tx, agencyId, c.contactId);
     if (withdrawn("correo")) throw new AppError("email_blocked");
     const [agency] = await tx.select({ name: agencies.name }).from(agencies).where(eq(agencies.id, agencyId));
     link = mailtoLink(email, c.subject ? `Re: ${c.subject}` : `Tu consulta con ${agency?.name ?? "la agencia"}`, body);

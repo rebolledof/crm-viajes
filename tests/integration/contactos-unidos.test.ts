@@ -119,8 +119,8 @@ describe("confirmar (RF-502, RF-504, RF-505)", () => {
     await expectCode(as(t.db, a.luis, (tx) => confirmIdentity(tx, a.luis.id, a.id, id)), "identity_not_owner");
     await expectCode(as(t.db, a.luis, (tx) => separateContact(tx, a.luis.id, a.id, id, { extraConversationIds: [], moveOpportunity: true })), "identity_not_owner");
     // Llamar directo a la base tampoco sirve.
-    await expect(as(t.db, a.luis, (tx) => tx.execute(`select app.confirm_identity('${id}'::uuid)`))).rejects.toBeTruthy();
-    await expect(as(t.db, a.lectura, (tx) => tx.execute(`select app.separate_contact('${id}'::uuid, '{}'::uuid[], true)`))).rejects.toBeTruthy();
+    await expect(as(t.db, a.luis, (tx) => tx.execute(`select app.confirm_identity('${id}'::uuid)`))).rejects.toMatchObject({ cause: { message: "identity_not_owner" } });
+    await expect(as(t.db, a.lectura, (tx) => tx.execute(`select app.separate_contact('${id}'::uuid, '{}'::uuid[], true)`))).rejects.toMatchObject({ cause: { message: "permission_denied" } });
     // El administrador sí puede, aunque no la atienda.
     await as(t.db, a.admin, (tx) => confirmIdentity(tx, a.admin.id, a.id, id));
     // Sin responsable: quien confirma la toma.
@@ -236,7 +236,7 @@ describe("ficha y aislamiento", () => {
     await expectCode(as(t.db, b.admin, (tx) => confirmIdentity(tx, b.admin.id, b.id, id)), "not_found");
     await expectCode(as(t.db, b.admin, (tx) => separateContact(tx, b.admin.id, b.id, id, { extraConversationIds: [], moveOpportunity: true })), "not_found");
     await expectCode(as(t.db, b.admin, (tx) => separateContact(tx, b.admin.id, a.id, id, { extraConversationIds: [], moveOpportunity: true })), "not_found");
-    await expect(as(t.db, b.admin, (tx) => tx.execute(`select app.confirm_identity('${id}'::uuid)`))).rejects.toBeTruthy();
+    await expect(as(t.db, b.admin, (tx) => tx.execute(`select app.confirm_identity('${id}'::uuid)`))).rejects.toMatchObject({ cause: { message: expect.stringMatching(/^(not_found|permission_denied)$/) } });
     expect((await conv(id)).identityStatus).toBe("por_confirmar");
     // Una conversación de otra agencia no se puede colar como "extra".
     const bConv = await submit(b, form());

@@ -37,13 +37,14 @@ revoke all on public.contact_other_names from anon, authenticated;
 grant select on public.contact_other_names to authenticated;
 
 -- Regla del alcance 2: sin tildes, mayúsculas ni signos, todas las palabras del nombre más corto
--- están en el más largo.
+-- están en el más largo. Se conservan letras de cualquier alfabeto (李雷, Łukasz). Un solo nombre o
+-- un solo apellido compartido coincide ("Pérez" con "Laura Pérez"), por diseño.
 create function app.name_words(p text) returns text[]
 language sql immutable set search_path = ''
 as $$
   select coalesce(array_agg(w), '{}')
   from regexp_split_to_table(
-    regexp_replace(translate(lower(coalesce(p, '')), 'áàäâãéèëêíìïîóòöôõúùüûñç', 'aaaaaeeeeiiiiooooouuuunc'), '[^a-z0-9]+', ' ', 'g'),
+    regexp_replace(translate(lower(coalesce(p, '')), 'áàäâãéèëêíìïîóòöôõúùüûñç', 'aaaaaeeeeiiiiooooouuuunc'), '[^[:alnum:]]+', ' ', 'g'),
     ' ') as w
   where w <> '';
 $$;
@@ -378,7 +379,7 @@ as $$
   select o.id
   from public.conversations c
   join public.opportunities o on o.id = c.opportunity_id and o.contact_id = c.contact_id
-  where c.id = p_conversation
+  where c.id = p_conversation and app.is_member(c.agency_id)
     and o.created_at >= c.created_at - interval '1 minute'
     and not exists (select 1 from public.conversations x where x.opportunity_id = o.id and x.id <> c.id);
 $$;

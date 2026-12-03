@@ -82,7 +82,12 @@ export default async function SepararPage({ searchParams }: { searchParams: Sear
             <p className="mt-3 text-sm text-slate-700">
               {preview.stayingPhone && <>El teléfono {formatPhone(preview.stayingPhone)} ya era de {old} y se queda con él. </>}
               {preview.stayingEmail && <>El correo {preview.stayingEmail} ya era de {old} y se queda con él. </>}
-              Si {written} tiene otro, agrégalo después en su ficha.
+              Un teléfono o correo no puede estar en dos clientes. Si {written} te da otro, agrégalo después en su ficha.
+            </p>
+          )}
+          {preview.movingPhones.length === 0 && preview.movingEmails.length === 0 && (
+            <p role="alert" className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+              {written} quedará sin teléfono ni correo, porque escribió con los datos de {old}. Para responderle tendrás que conseguir otro dato y agregarlo en su ficha.
             </p>
           )}
         </Card>

@@ -73,7 +73,7 @@ Unir dos contactos que ya existen (fusionar), deshacer una separación con un bo
 
 1. Flujo de aviso, separar y ficha: **sí**, como en las imágenes.
 2. Quién puede separar: **el asesor responsable de la conversación y el administrador**.
-3. Si nadie confirma: **se puede responder igual**; el aviso no se quita hasta confirmar o separar.
+3. Si nadie confirma: **se puede responder igual**; el aviso no se quita hasta confirmar o separar. La respuesta solo va al teléfono o correo con que escribió esa persona, y solo si ya estaba confirmado (D-14); nunca a otro dato del cliente.
 4. Chat web: **igual que el formulario**.
 
 ## Datos (se detalla en plan.md)

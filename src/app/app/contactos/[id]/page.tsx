@@ -128,7 +128,15 @@ export default async function ContactoPage({ params, searchParams }: { params: P
           <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
           <span>
           {identity.pending.length === 1 ? `Hay 1 mensaje a nombre de otra persona (${identity.pending[0].writtenName})` : `Hay ${identity.pending.length} mensajes a nombre de otras personas`}: confirma si es {c.fullName} o sepáralo.{" "}
-          <Link href={`/app/bandeja?f=todas&c=${identity.pending[0].id}`} className="font-medium underline">Revisarlo en la Bandeja</Link>
+          {identity.pending.length === 1 ? (
+            <Link href={`/app/bandeja?f=todas&c=${identity.pending[0].id}`} className="font-medium underline">Revisarlo en la Bandeja</Link>
+          ) : (
+            <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+              {identity.pending.map((p) => (
+                <Link key={p.id} href={`/app/bandeja?f=todas&c=${p.id}`} className="font-medium underline">Revisar el de {p.writtenName}</Link>
+              ))}
+            </span>
+          )}
           </span>
         </div>
       )}
