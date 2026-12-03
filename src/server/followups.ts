@@ -162,6 +162,8 @@ export type StepInput = {
   priority?: Priority;
   message?: string | null;
   locked?: boolean;
+  /** SPEC-006 parte A: se marca hecha sola cuando alguien responde el mensaje en la Bandeja. */
+  doneOnReply?: boolean;
 };
 
 /** Tope de espera por unidad; la base tiene el mismo `check`. */
@@ -179,7 +181,7 @@ function prepareStep(input: StepInput) {
   if (input.priority && !isPriority(input.priority)) throw fieldError("invalid_input", "priority");
   const message = input.message?.trim() || null;
   if (message && message.length > 1000) throw fieldError("invalid_input", "message");
-  return { kind: input.kind, title, delayAmount: input.delayAmount, delayUnit: input.delayUnit, atTime, priority: input.priority ?? "media", message, locked: input.locked ?? false };
+  return { kind: input.kind, title, delayAmount: input.delayAmount, delayUnit: input.delayUnit, atTime, priority: input.priority ?? "media", message, locked: input.locked ?? false, doneOnReply: input.doneOnReply ?? false };
 }
 
 export async function addStep(tx: Tx, userId: string, agencyId: string, templateId: string, input: StepInput): Promise<string> {

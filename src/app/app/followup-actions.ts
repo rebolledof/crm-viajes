@@ -133,6 +133,7 @@ function stepInput(fd: FormData): StepInput | null {
     priority: isPriority(priority) ? priority : undefined,
     message: opt(fd, "message"),
     locked: fd.get("locked") === "on",
+    doneOnReply: fd.get("doneOnReply") === "on",
   };
 }
 

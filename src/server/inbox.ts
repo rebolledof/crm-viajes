@@ -11,6 +11,7 @@ import {
   contactPhones,
   contacts,
   conversations,
+  followupSteps,
   inboundChannels,
   memberships,
   messages,
@@ -20,7 +21,7 @@ import {
   tasks,
 } from "@/db/schema";
 import { mailtoLink } from "@/domain/followups";
-import { MAX_MESSAGE, normalizeShortcut, type InboxFilter } from "@/domain/inbox";
+import { MAX_MESSAGE, displayName, doneOnReplyResult, normalizeShortcut, type InboxFilter } from "@/domain/inbox";
 import { whatsappLink } from "@/domain/whatsapp";
 import { recordAudit, requirePermission } from "./agencies";
 import { createOpportunity } from "./opportunities";
@@ -299,7 +300,35 @@ export async function replyConversation(tx: Tx, userId: string, agencyId: string
     rethrowBusiness(err);
   }
   await logActivity(tx, { agencyId, contactId: c.contactId, opportunityId: c.opportunityId, actorId: userId, kind: "bandeja.respuesta", data: { conversacion: id, via: input.via } });
+  if (c.opportunityId) await completeOnReply(tx, userId, agencyId, c.opportunityId, input.via);
   return { link };
+}
+
+/**
+ * SPEC-006 parte A (RF-600, RF-601): al responder, las tareas abiertas de la oportunidad de la
+ * conversación que salieron de un paso "se marca hecha sola" quedan hechas. Solo esas: no toca
+ * tareas manuales, de otros pasos ni de otras oportunidades.
+ */
+async function completeOnReply(tx: Tx, userId: string, agencyId: string, opportunityId: string, via: ReplyVia): Promise<void> {
+  const [me] = await tx.select({ email: memberships.email }).from(memberships).where(and(eq(memberships.agencyId, agencyId), eq(memberships.userId, userId)));
+  const result = doneOnReplyResult(displayName(me?.email ?? ""), via);
+  const done = await tx
+    .update(tasks)
+    .set({ status: "completada", result, completedAt: new Date() })
+    .where(
+      and(
+        eq(tasks.agencyId, agencyId),
+        eq(tasks.opportunityId, opportunityId),
+        eq(tasks.status, "abierta"),
+        inArray(tasks.stepId, tx.select({ id: followupSteps.id }).from(followupSteps).where(and(eq(followupSteps.agencyId, agencyId), eq(followupSteps.doneOnReply, true)))),
+      ),
+    )
+    .returning({ id: tasks.id, contactId: tasks.contactId, title: tasks.title })
+    .catch(rethrowBusiness);
+  for (const t of done) {
+    await logActivity(tx, { agencyId, contactId: t.contactId, opportunityId, actorId: userId, kind: "tarea.completada", data: { titulo: t.title, resultado: result, al_responder: true } });
+    await recordAudit(tx, { agencyId, actorId: userId, action: "task.completed", objectType: "task", objectId: t.id, changes: { result, auto: "bandeja.respuesta" } });
+  }
 }
 
 // ---------------------------------------------------------------------------------------------

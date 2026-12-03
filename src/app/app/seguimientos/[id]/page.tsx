@@ -63,6 +63,7 @@ export default async function PlantillaPage({ params, searchParams }: { params: 
                 <span className="text-sm text-slate-600">
                   {TASK_KIND_LABELS[s.kind]} · {describeDelay(s.delayAmount, s.delayUnit, s.atTime)}
                   {s.locked && " · bloqueado"}
+                  {s.doneOnReply && " · se marca hecha al responder en la Bandeja"}
                 </span>
               </div>
               {s.message && <p className="rounded bg-slate-50 px-2 py-1 text-sm text-slate-700">{s.message}</p>}

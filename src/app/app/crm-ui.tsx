@@ -547,6 +547,7 @@ export function describeActivity(kind: string, data: Record<string, unknown>, me
     case "tarea.creada":
       return `Tarea creada: ${s("titulo")}`;
     case "tarea.completada":
+      if (data.al_responder === true) return `Tarea completada al responder en la Bandeja: «${s("titulo")}»`;
       return `Tarea completada: ${s("titulo")}. Resultado: ${s("resultado")}`;
     case "tarea.cancelada":
       return `Tarea cancelada: ${s("titulo")}. Motivo: ${s("motivo")}`;

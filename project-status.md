@@ -4,6 +4,7 @@
 
 ## Hecho
 
+- 3 dic 2026: SPEC-005 (contactos unidos: aviso, confirmar, separar y ficha) y SPEC-006 (Lo que sigue: A saludo hecho al responder, B Mi día y cinco palabras, C ficha del cliente) aprobadas por Felipe. Parte A de SPEC-006 en código (rama `claude/project-thread-lb4mjh`), migración `20261203000000_saludo_hecho_al_responder.sql` aplicada solo en PostgreSQL local.
 - Plan acelerado y tablero de control (https://claude.ai/artifact/FQcdn8dR5iGm41nWQQVmUf).
 - Documentación SDD base, SPEC-000 ajustada con la entrevista de la agencia y ADR 0001 aceptado.
 - S01 en código (rama `s01-base`): Next.js 16.3, Supabase Auth, esquema de agencias, membresías, invitaciones y auditoría con RLS; pantallas de login, registro, agencia, equipo, invitación y auditoría; CI en GitHub Actions.

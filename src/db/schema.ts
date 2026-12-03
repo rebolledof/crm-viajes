@@ -219,6 +219,8 @@ export const followupSteps = pgTable("followup_steps", {
   priority: priority("priority").notNull().default("media"),
   message: text("message"),
   locked: boolean("locked").notNull().default(false),
+  // SPEC-006 parte A: la tarea de este paso se marca hecha sola al responder en la Bandeja.
+  doneOnReply: boolean("done_on_reply").notNull().default(false),
   createdAt: createdAt(),
 });
 

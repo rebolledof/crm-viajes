@@ -168,3 +168,10 @@ export function conversationActions(role: Role, me: string, c: { assigneeId: str
 export function embedSnippet(formUrl: string): string {
   return `<iframe src="${formUrl}?embed=1" title="Pide tu cotización" style="width:100%;max-width:640px;height:860px;border:0" loading="lazy"></iframe>`;
 }
+
+const VIA_LABEL: Record<"whatsapp" | "correo" | "chat", string> = { whatsapp: "WhatsApp", correo: "correo", chat: "el chat" };
+
+/** Resultado de una tarea que se marcó hecha sola al responder en la Bandeja (SPEC-006, RF-601). */
+export function doneOnReplyResult(who: string, via: "whatsapp" | "correo" | "chat"): string {
+  return `Hecha sola: ${who || "Alguien del equipo"} respondió el mensaje en la Bandeja por ${VIA_LABEL[via]}`;
+}
