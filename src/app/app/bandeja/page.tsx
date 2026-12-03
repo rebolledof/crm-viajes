@@ -383,6 +383,7 @@ function Conversation({
             replies={replies}
             values={{ nombre: detail.contactName, asesor: myName, agencia: agencyName }}
             channels={channels}
+            opportunityHref={c.opportunityId ? `/app/oportunidades/${c.opportunityId}?siguiente=1#siguiente-paso` : undefined}
             hint={
               c.status === "resuelta"
                 ? "Esta conversación está resuelta. Si respondes, vuelve a Pendiente, esperando al cliente."

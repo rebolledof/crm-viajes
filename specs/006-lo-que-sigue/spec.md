@@ -20,7 +20,7 @@ Un formulario crea en un segundo una conversación, una oportunidad, 4 tareas au
 
 1. Cada paso de una plantilla de seguimiento tiene la opción **"Se marca hecha sola cuando alguien responde el mensaje en la Bandeja"**. En las plantillas precargadas, y en las que ya existen en cada agencia, viene encendida solo en "Saludo de recibido por WhatsApp" de "Oportunidad nueva: contacto rápido". Quien puede editar la plantilla puede encenderla o apagarla en otros pasos.
 2. Cuando alguien responde en la Bandeja una conversación vinculada a una oportunidad, las tareas abiertas de esa oportunidad que salieron de un paso con esa opción se marcan **hechas**, con el resultado "Hecha sola: <persona> respondió el mensaje en la Bandeja por <canal>" y la hora. Queda en el historial del cliente y en la auditoría como hecha por quien respondió.
-3. La tarjeta de la tarea hecha lo muestra igual que cualquier tarea hecha, con ese resultado. Si era la última tarea abierta del viaje, aparece el aviso de siempre para programar el siguiente paso.
+3. La tarjeta de la tarea hecha lo muestra igual que cualquier tarea hecha, con ese resultado. Debajo de la respuesta, la Bandeja avisa "La tarea «…» se marcó hecha sola"; si era la última tarea abierta del viaje, el aviso agrega el enlace para programar el siguiente paso. El cierre automático no mira el nivel de edición de la tarea: lo decide quien configuró la plantilla.
 
 ## Parte B · Mi día es una sola lista: "Lo que sigue"
 
@@ -73,7 +73,7 @@ Cambiar las direcciones web, cambiar las etapas del embudo, dejar de crear la ta
 ### Parte A
 - AC-600 (RF-600): Dado un formulario que creó el viaje de Laura con la tarea "Saludo de recibido por WhatsApp" abierta, cuando Ana responde el mensaje en la Bandeja por WhatsApp, entonces esa tarea queda hecha con el resultado "Hecha sola: Ana respondió el mensaje en la Bandeja por WhatsApp", y la llamada de calificación sigue abierta.
 - AC-601 (RF-600): Dado que Laura tiene una tarea manual "Llamar a Laura" y otro viaje con su propio saludo abierto, cuando Ana responde la conversación del primer viaje, entonces la tarea manual y el saludo del otro viaje siguen abiertos.
-- AC-602 (RF-601): Dado AC-600, entonces el historial del cliente dice "Ana completó «Saludo de recibido por WhatsApp» al responder en la Bandeja" y la auditoría tiene la tarea completada con actor Ana.
+- AC-602 (RF-601): Dado AC-600, entonces el historial del cliente muestra, con Ana como autora, "Tarea completada al responder en la Bandeja: «Saludo de recibido por WhatsApp»" y la auditoría tiene la tarea completada con actor Ana.
 - AC-603 (RF-600): Dada una conversación de chat sin viaje, cuando Ana responde, entonces no se completa ninguna tarea; cuando después crea el viaje desde la conversación y vuelve a responder, entonces se completa el saludo de ese viaje.
 - AC-604 (RF-602): Dado un administrador, cuando apaga "Se marca hecha sola…" en el saludo y llega otro formulario, entonces al responder el saludo sigue abierto. Un asesor sin permiso sobre la plantilla no puede cambiar la opción, ni en pantalla ni llamando al servidor.
 - AC-605: Dada una agencia que ya existía, después de la migración su paso "Saludo de recibido por WhatsApp" de la plantilla "Oportunidad nueva: contacto rápido" tiene la opción encendida y ningún otro paso la tiene.

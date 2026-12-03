@@ -262,13 +262,21 @@ export async function resolveConversation(tx: Tx, userId: string, agencyId: stri
 
 export type ReplyVia = "whatsapp" | "correo" | "chat";
 
+export type ReplyResult = {
+  link: string | null;
+  /** Tareas que se marcaron hechas solas al responder (SPEC-006 parte A). */
+  doneTasks: string[];
+  /** El viaje sigue abierto y se quedó sin tareas: hay que programar el siguiente paso. */
+  needsNextStep: boolean;
+};
+
 /**
  * Responder (RF-266). El formulario se responde por WhatsApp o por correo desde el programa del
  * asesor: el CRM registra la respuesta y devuelve el enlace que abre la app con el texto. El chat
  * se responde en el chat (RF-274): el mensaje aparece en la ventana del visitante y no hay enlace.
  * Si la conversación no tenía responsable, quien responde la toma.
  */
-export async function replyConversation(tx: Tx, userId: string, agencyId: string, id: string, input: { body: string; via: ReplyVia }): Promise<{ link: string | null }> {
+export async function replyConversation(tx: Tx, userId: string, agencyId: string, id: string, input: { body: string; via: ReplyVia }): Promise<ReplyResult> {
   await requirePermission(tx, userId, agencyId, "crm.write");
   const body = input.body.trim();
   if (!body || body.length > MAX_MESSAGE) throw fieldError("invalid_input", "body");
@@ -300,8 +308,21 @@ export async function replyConversation(tx: Tx, userId: string, agencyId: string
     rethrowBusiness(err);
   }
   await logActivity(tx, { agencyId, contactId: c.contactId, opportunityId: c.opportunityId, actorId: userId, kind: "bandeja.respuesta", data: { conversacion: id, via: input.via } });
-  if (c.opportunityId) await completeOnReply(tx, userId, agencyId, c.opportunityId, input.via);
-  return { link };
+  if (!c.opportunityId) return { link, doneTasks: [], needsNextStep: false };
+  const doneTasks = await completeOnReply(tx, userId, agencyId, c.opportunityId, input.via);
+  let needsNextStep = false;
+  if (doneTasks.length) {
+    const [state] = await tx
+      .select({
+        open: sql<boolean>`${pipelineStages.kind} = 'abierta'`,
+        tasksLeft: sql<number>`(select count(*)::int from ${tasks} t where t.opportunity_id = ${c.opportunityId} and t.status = 'abierta')`,
+      })
+      .from(opportunities)
+      .innerJoin(pipelineStages, eq(pipelineStages.id, opportunities.stageId))
+      .where(eq(opportunities.id, c.opportunityId));
+    needsNextStep = !!state?.open && state.tasksLeft === 0;
+  }
+  return { link, doneTasks, needsNextStep };
 }
 
 /**
@@ -309,7 +330,7 @@ export async function replyConversation(tx: Tx, userId: string, agencyId: string
  * conversación que salieron de un paso "se marca hecha sola" quedan hechas. Solo esas: no toca
  * tareas manuales, de otros pasos ni de otras oportunidades.
  */
-async function completeOnReply(tx: Tx, userId: string, agencyId: string, opportunityId: string, via: ReplyVia): Promise<void> {
+async function completeOnReply(tx: Tx, userId: string, agencyId: string, opportunityId: string, via: ReplyVia): Promise<string[]> {
   const [me] = await tx.select({ email: memberships.email }).from(memberships).where(and(eq(memberships.agencyId, agencyId), eq(memberships.userId, userId)));
   const result = doneOnReplyResult(displayName(me?.email ?? ""), via);
   const done = await tx
@@ -329,6 +350,7 @@ async function completeOnReply(tx: Tx, userId: string, agencyId: string, opportu
     await logActivity(tx, { agencyId, contactId: t.contactId, opportunityId, actorId: userId, kind: "tarea.completada", data: { titulo: t.title, resultado: result, al_responder: true } });
     await recordAudit(tx, { agencyId, actorId: userId, action: "task.completed", objectType: "task", objectId: t.id, changes: { result, auto: "bandeja.respuesta" } });
   }
+  return done.map((t) => t.title);
 }
 
 // ---------------------------------------------------------------------------------------------

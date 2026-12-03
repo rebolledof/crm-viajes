@@ -22,6 +22,7 @@ export function Composer({
   values,
   channels,
   hint,
+  opportunityHref,
 }: {
   conversationId: string;
   filter: string;
@@ -29,6 +30,8 @@ export function Composer({
   values: { nombre: string; asesor: string; agencia: string };
   channels: Channel[];
   hint: string;
+  /** Viaje de la conversación, para el aviso de programar el siguiente paso (SPEC-006 parte A). */
+  opportunityHref?: string;
 }) {
   const [state, action, pending] = useActionState<ReplyState, FormData>(replyAction, {});
   const [text, setText] = useState("");
@@ -138,6 +141,17 @@ export function Composer({
             Si no se abrió {state.via === "whatsapp" ? "WhatsApp" : "el correo"}, toca aquí
           </a>
           .
+        </Notice>
+      )}
+      {state.sent && state.doneTasks && state.doneTasks.length > 0 && (
+        <Notice tone="ok">
+          {state.doneTasks.length === 1 ? `La tarea «${state.doneTasks[0]}» se marcó hecha sola.` : `Se marcaron hechas solas: ${state.doneTasks.map((t) => `«${t}»`).join(", ")}.`}
+          {state.needsNextStep && opportunityHref && (
+            <>
+              {" "}Este viaje quedó sin tareas:{" "}
+              <a href={opportunityHref} className="font-medium underline">programa el siguiente paso</a>.
+            </>
+          )}
         </Notice>
       )}
       <p className="text-xs text-slate-600">{hint}</p>

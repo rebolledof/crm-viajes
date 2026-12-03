@@ -12,7 +12,7 @@ import { createConversationOpportunity, replyConversation, updateInboxSettings }
 import { createOpportunity } from "../../src/server/opportunities";
 import { startChat } from "../../src/server/public-chat";
 import { submitWebForm } from "../../src/server/public-form";
-import { createTask } from "../../src/server/tasks";
+import { cancelTask, createTask } from "../../src/server/tasks";
 import { as, createUser, testDb } from "./helpers";
 
 const t = testDb();
@@ -117,5 +117,19 @@ describe("saludo hecho al responder (SPEC-006 parte A)", () => {
     const { opportunity_id: oppId } = await convOpp(convId);
     await as(t.db, a.ana, (tx) => replyConversation(tx, a.ana.id, a.id, convId, { body: "Hola", via: "whatsapp" }));
     expect((await oppTasks(oppId)).find((x) => x.title === SALUDO)?.status).toBe("abierta");
+  });
+
+  it("parte A punto 3 (prueba independiente H-3): avisa qué tarea se cerró y si el viaje quedó sin tareas", async () => {
+    const a = await newAgency("Saludo aviso");
+    const convId = await submit(a, form());
+    const { opportunity_id: oppId } = await convOpp(convId);
+    for (const x of (await oppTasks(oppId)).filter((x) => x.title !== SALUDO)) {
+      await as(t.db, a.admin, (tx) => cancelTask(tx, a.admin.id, a.id, x.id, "Prueba"));
+    }
+    const r = await as(t.db, a.ana, (tx) => replyConversation(tx, a.ana.id, a.id, convId, { body: "Hola", via: "whatsapp" }));
+    expect(r.doneTasks).toEqual([SALUDO]);
+    expect(r.needsNextStep).toBe(true);
+    const again = await as(t.db, a.ana, (tx) => replyConversation(tx, a.ana.id, a.id, convId, { body: "Hola otra vez", via: "whatsapp" }));
+    expect(again).toMatchObject({ doneTasks: [], needsNextStep: false });
   });
 });
