@@ -101,6 +101,8 @@ export const contactPhones = pgTable("contact_phones", {
   isPreferred: boolean("is_preferred").notNull().default(false),
   // D-14: llegó por el formulario a un contacto que ya existía; no se usa hasta que un asesor lo confirma.
   unverified: boolean("unverified").notNull().default(false),
+  // SPEC-005: conversación en la que llegó este dato nuevo de un contacto que ya existía.
+  sourceConversationId: uuid("source_conversation_id"),
   createdAt: createdAt(),
 });
 
@@ -112,6 +114,8 @@ export const contactEmails = pgTable("contact_emails", {
   isPreferred: boolean("is_preferred").notNull().default(false),
   // D-14: llegó por el formulario a un contacto que ya existía; no se usa hasta que un asesor lo confirma.
   unverified: boolean("unverified").notNull().default(false),
+  // SPEC-005: conversación en la que llegó este dato nuevo de un contacto que ya existía.
+  sourceConversationId: uuid("source_conversation_id"),
   createdAt: createdAt(),
 });
 
@@ -285,6 +289,25 @@ export const conversations = pgTable("conversations", {
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  // SPEC-005: lo que escribió la persona, por qué dato se unió y si hay que confirmar quién escribió.
+  writtenName: text("written_name"),
+  writtenPhone: text("written_phone"),
+  writtenEmail: text("written_email"),
+  matchedBy: text("matched_by").$type<"telefono" | "correo">(),
+  identityStatus: text("identity_status").$type<"por_confirmar" | "confirmada" | "separada">(),
+  identityBy: uuid("identity_by"),
+  identityAt: timestamp("identity_at", { withTimezone: true }),
+  separatedFrom: uuid("separated_from"),
+});
+
+export const contactOtherNames = pgTable("contact_other_names", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  agencyId: uuid("agency_id").notNull(),
+  contactId: uuid("contact_id").notNull(),
+  name: text("name").notNull(),
+  conversationId: uuid("conversation_id"),
+  createdBy: uuid("created_by").notNull(),
+  createdAt: createdAt(),
 });
 
 export const messages = pgTable("messages", {
@@ -445,6 +468,7 @@ export const schemaTables = {
   quote_pdfs: quotePdfs,
   inbound_channels: inboundChannels,
   conversations,
+  contact_other_names: contactOtherNames,
   messages,
   saved_replies: savedReplies,
   chat_visitors: chatVisitors,

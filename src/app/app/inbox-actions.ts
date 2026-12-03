@@ -21,6 +21,7 @@ import {
   updateSavedReply,
   type ReplyVia,
 } from "@/server/inbox";
+import { confirmIdentity, separateContact } from "@/server/identity";
 import { requireActiveAgency } from "@/server/session";
 
 const str = (fd: FormData, k: string) => fd.get(k)?.toString() ?? "";
@@ -178,4 +179,27 @@ export async function updateInboxSettingsAction(_prev: FormState, fd: FormData):
   if (!r.ok) return failed(fd, r);
   revalidatePath("/app/configuracion/canales");
   redirect("/app/configuracion/canales?ok=ajustes");
+}
+
+// ---------------------------------------------------------------------------------------------
+// SPEC-005: confirmar quién escribió o separarlo en un cliente nuevo.
+
+/** "Sí, es la misma persona" (RF-502). */
+export async function confirmIdentityAction(fd: FormData): Promise<void> {
+  const { user, agencyId, db } = await ctx();
+  const id = str(fd, "conversationId");
+  const r = await run(() => withUser(db, user, (tx) => confirmIdentity(tx, user.id, agencyId, id)));
+  revalidatePath("/app", "layout");
+  redirect(r.ok ? inboxUrl(fd, id, "identidad_confirmada") : errorUrl(fd, id, r.code));
+}
+
+/** "Crear contacto y mover lo marcado" (RF-503). Los errores vuelven a la pantalla de separar. */
+export async function separateContactAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const { user, agencyId, db } = await ctx();
+  const id = str(fd, "conversationId");
+  const extra = fd.getAll("extra").map((v) => v.toString());
+  const r = await run(() => withUser(db, user, (tx) => separateContact(tx, user.id, agencyId, id, { extraConversationIds: extra, moveOpportunity: fd.get("moveOpportunity") === "on" })));
+  if (!r.ok) return failed(fd, r);
+  revalidatePath("/app", "layout");
+  redirect(inboxUrl(fd, id, "separado"));
 }

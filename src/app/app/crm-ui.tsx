@@ -68,6 +68,7 @@ const OK_MESSAGES: Record<string, string> = {
   asignada: "Responsable de la conversación cambiado.",
   resuelta: "Conversación resuelta. Si el cliente vuelve a escribir, se reabre sola.",
   oportunidad_creada: "Oportunidad creada y vinculada. Ya arrancaron sus tareas de seguimiento.",
+  identidad_confirmada: "Listo: es la misma persona. Su nombre quedó en \"Otros nombres\" del contacto y sus datos quedaron verificados.",
   oportunidad_vinculada: "Conversación vinculada a la oportunidad.",
   respuesta_creada: "Respuesta guardada creada. Úsala escribiendo / en la caja de respuesta.",
   respuesta_guardada: "Respuesta guardada actualizada.",
@@ -529,6 +530,12 @@ export function describeActivity(kind: string, data: Record<string, unknown>, me
     case "contacto.responsable":
     case "oportunidad.responsable":
       return `Responsable cambiado a ${memberName(members, s("a") || null)}`;
+    case "contacto.identidad_confirmada":
+      return `Confirmó que ${s("nombre")} es este contacto`;
+    case "contacto.separado":
+      return `Separó a ${s("nombre")} en un contacto nuevo, con ${Array.isArray(data.conversaciones) && data.conversaciones.length > 1 ? `${data.conversaciones.length} mensajes` : "su mensaje"}${Array.isArray(data.oportunidades) && data.oportunidades.length ? " y su viaje" : ""}`;
+    case "contacto.separado_de":
+      return `Contacto creado al separarlo de ${s("nombre")}`;
     case "contacto.verificado":
       return `${s("dato") === "telefono" ? "Teléfono" : "Correo"} del formulario web confirmado`;
     case "consentimiento.cambiado":

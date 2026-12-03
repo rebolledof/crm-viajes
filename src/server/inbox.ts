@@ -44,6 +44,9 @@ export type InboxRow = {
   contactId: string;
   contactName: string;
   preview: string | null;
+  /** SPEC-005: nombre que escribió la persona y si hay que confirmar quién escribió. */
+  writtenName: string | null;
+  identityStatus: "por_confirmar" | "confirmada" | "separada" | null;
 };
 
 export async function listConversations(
@@ -84,6 +87,8 @@ export async function listConversations(
       updatedAt: conversations.updatedAt,
       contactId: contacts.id,
       contactName: contacts.fullName,
+      writtenName: conversations.writtenName,
+      identityStatus: conversations.identityStatus,
       preview: sql<string | null>`(select left(m.body, 140) from public.messages m where m.conversation_id = ${conversations.id} order by m.created_at desc limit 1)`,
     })
     .from(conversations)
@@ -145,8 +150,8 @@ export async function getConversation(tx: Tx, userId: string, agencyId: string, 
       .from(activities)
       .where(and(eq(activities.contactId, c.contactId), sql`${activities.data} ->> 'conversacion' = ${id}`, sql`${activities.kind} like 'bandeja.%'`))
       .orderBy(asc(activities.createdAt)),
-    tx.select({ e164: contactPhones.e164, unverified: contactPhones.unverified }).from(contactPhones).where(eq(contactPhones.contactId, c.contactId)).orderBy(contactPhones.unverified, desc(contactPhones.isPreferred), asc(contactPhones.createdAt)),
-    tx.select({ email: contactEmails.email, unverified: contactEmails.unverified }).from(contactEmails).where(eq(contactEmails.contactId, c.contactId)).orderBy(contactEmails.unverified, desc(contactEmails.isPreferred), asc(contactEmails.createdAt)),
+    tx.select({ e164: contactPhones.e164, unverified: contactPhones.unverified, sourceConversationId: contactPhones.sourceConversationId }).from(contactPhones).where(eq(contactPhones.contactId, c.contactId)).orderBy(contactPhones.unverified, desc(contactPhones.isPreferred), asc(contactPhones.createdAt)),
+    tx.select({ email: contactEmails.email, unverified: contactEmails.unverified, sourceConversationId: contactEmails.sourceConversationId }).from(contactEmails).where(eq(contactEmails.contactId, c.contactId)).orderBy(contactEmails.unverified, desc(contactEmails.isPreferred), asc(contactEmails.createdAt)),
     currentConsents(tx, c.contactId),
     c.opportunityId
       ? tx
@@ -176,13 +181,21 @@ export async function getConversation(tx: Tx, userId: string, agencyId: string, 
         .where(and(eq(opportunities.contactId, c.contactId), eq(opportunities.agencyId, agencyId), eq(pipelineStages.kind, "abierta")))
         .orderBy(desc(opportunities.updatedAt))
         .limit(20);
+  // SPEC-005: el contacto del que se separó, para el aviso verde de después.
+  const separatedFrom = c.separatedFrom
+    ? ((await tx.select({ id: contacts.id, name: contacts.fullName }).from(contacts).where(and(eq(contacts.id, c.separatedFrom), eq(contacts.agencyId, agencyId))))[0] ?? null)
+    : null;
   return {
     conversation: c,
+    separatedFrom,
     linkableOpportunities: linkable,
     contactName: conv.contactName,
     agencyName: conv.agencyName,
     messages: msgs,
     events,
+    /** Todos los datos del contacto, para comparar con lo que escribió la persona (SPEC-005). */
+    phones,
+    emails,
     phone: phones[0]?.e164 ?? null,
     email: emails[0]?.email ?? null,
     // Lo primero es lo verificado; si lo único que hay está sin verificar, se muestra marcado (D-14).

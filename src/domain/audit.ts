@@ -154,6 +154,10 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
       return { text: `Creó el contacto ${q(str(c.fullName), "nuevo")}`, details: [] };
     case "contact.updated":
       return { text: `Editó ${str(c.fullName) ? `el contacto «${str(c.fullName)}»` : contact}`, details: lines([["Responsable", c.ownerId ? member(c.ownerId) : "sin responsable"]]) };
+    case "contact.identity_confirmed":
+      return { text: `Confirmó que ${q(str(c.name), "quien escribió")} es el mismo contacto`, details: [] };
+    case "contact.separated":
+      return { text: "Separó un mensaje en un contacto nuevo", details: lines([["Mensajes movidos", Array.isArray(c.conversations) ? String(c.conversations.length) : undefined]]) };
     case "consent.recorded": {
       const verb = c.status === "retirado" ? "Retiró" : "Registró";
       const channel = CHANNEL_LABELS[String(c.channel)] ?? String(c.channel ?? "");

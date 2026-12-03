@@ -52,10 +52,15 @@ export function conversationStep(c: { status: ConversationStatus; assigneeId: st
   return "esperando";
 }
 
-export type GuideStep = { key: "responde" | "oportunidad" | "siguiente"; title: string; detail: string; state: "hecho" | "actual" | "pendiente" };
+export type GuideStep = { key: "identidad" | "responde" | "oportunidad" | "siguiente"; title: string; detail: string; state: "hecho" | "actual" | "pendiente" };
 
 /** "Qué hacer ahora" en la conversación: 1 Responde, 2 Vincula o crea la oportunidad, 3 Siguiente paso. */
-export function conversationGuide(c: { status: ConversationStatus; assigneeId: string | null; opportunityId: string | null; openTasks: number }, me: string): GuideStep[] {
+export type IdentityStatus = "por_confirmar" | "confirmada" | "separada";
+
+export function conversationGuide(
+  c: { status: ConversationStatus; assigneeId: string | null; opportunityId: string | null; openTasks: number; identityStatus?: IdentityStatus | null },
+  me: string,
+): GuideStep[] {
   const replied = c.status !== "abierta";
   const hasOpp = !!c.opportunityId;
   const hasNext = c.openTasks > 0;
@@ -72,6 +77,20 @@ export function conversationGuide(c: { status: ConversationStatus; assigneeId: s
     { key: "siguiente", title: "Programa el siguiente paso", detail: hasNext ? `Tiene ${c.openTasks === 1 ? "1 tarea abierta" : `${c.openTasks} tareas abiertas`}.` : "Agrega una tarea con fecha para no perder el hilo." },
   ];
   const done = [replied, hasOpp, hasNext];
+  // SPEC-005 (alcance 7): si el mensaje se unió a un cliente con otro nombre, primero se confirma quién escribió.
+  if (c.identityStatus) {
+    steps.unshift({
+      key: "identidad",
+      title: c.identityStatus === "por_confirmar" ? "Confirma quién escribió" : "Quién escribió: confirmado",
+      detail:
+        c.identityStatus === "por_confirmar"
+          ? "Escribió con un dato de otro cliente y otro nombre. Revisa la comparación de arriba."
+          : c.identityStatus === "separada"
+            ? "Se separó en su propio cliente."
+            : "Es la misma persona.",
+    });
+    done.unshift(c.identityStatus !== "por_confirmar");
+  }
   const at = done.findIndex((d) => !d);
   return steps.map((s, i) => ({ ...s, state: done[i] ? "hecho" : i === at ? "actual" : "pendiente" }));
 }
@@ -153,7 +172,7 @@ export function parseWebForm(input: WebFormInput): { ok: true; data: WebFormData
 }
 
 /** Quién puede hacer qué en una conversación. La base aplica lo mismo (RLS y trigger). */
-export function conversationActions(role: Role, me: string, c: { assigneeId: string | null; status: ConversationStatus }) {
+export function conversationActions(role: Role, me: string, c: { assigneeId: string | null; status: ConversationStatus; identityStatus?: IdentityStatus | null }) {
   const write = role === "admin" || role === "asesor";
   return {
     reply: write,
@@ -161,6 +180,8 @@ export function conversationActions(role: Role, me: string, c: { assigneeId: str
     reassign: role === "admin",
     resolve: write && c.status !== "resuelta",
     mine: c.assigneeId === me,
+    /** SPEC-005 (RF-504): confirmar o separar quién escribió. */
+    identity: write && c.identityStatus === "por_confirmar" && (role === "admin" || !c.assigneeId || c.assigneeId === me),
   };
 }
 
