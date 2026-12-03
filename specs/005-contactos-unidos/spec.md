@@ -1,6 +1,6 @@
 # SPEC-005 Contactos unidos por teléfono o correo: que se note y se pueda separar
 
-- Estado: Propuesta, pendiente de aprobación de Felipe. El flujo de la propuesta lo aprobó el 3 dic 2026 ("Bien, implementa ambos briefing y con sdd"); las 4 decisiones quedan con la opción recomendada (ver "Decisiones") y Felipe puede cambiarlas.
+- Estado: Aprobada por Felipe el 3 dic 2026 (tarjeta "Aprobadas, empieza"). El flujo de la propuesta lo aprobó el 3 dic 2026 ("Bien, implementa ambos briefing y con sdd"); las 4 decisiones quedan con la opción recomendada (ver "Decisiones") y Felipe puede cambiarlas.
 - Propietario: Felipe
 - Sprint: arreglo de claridad de S03 (fase A MVP piloto), antes del piloto (S05).
 - Deriva de: SPEC-003 (alcance 5, D-14 y D-16) y la prueba de punta a punta del 3 dic 2026, donde Felipe vio un mensaje de Laura en la bandeja a nombre de otro contacto.

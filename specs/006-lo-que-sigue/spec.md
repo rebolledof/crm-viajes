@@ -1,6 +1,6 @@
 # SPEC-006 Lo que sigue: que el asesor sepa por dónde empezar
 
-- Estado: Propuesta, pendiente de aprobación de Felipe. La propuesta la aprobó el 3 dic 2026 ("Bien, implementa ambos briefing y con sdd"); las 4 decisiones quedan con la opción recomendada (ver "Decisiones") y Felipe puede cambiarlas.
+- Estado: Aprobada por Felipe el 3 dic 2026 (tarjeta "Aprobadas, empieza"). La propuesta la aprobó el 3 dic 2026 ("Bien, implementa ambos briefing y con sdd"); las 4 decisiones quedan con la opción recomendada (ver "Decisiones") y Felipe puede cambiarlas.
 - Propietario: Felipe
 - Sprint: arreglo de claridad antes del piloto (fase A MVP piloto, S05). Se entrega en 3 partes, cada una con su PR y su prueba independiente: A (saludo automático), B (Mi día y las cinco palabras), C (ficha del cliente).
 - Deriva de: SPEC-002 (Mi día, RF-210), SPEC-002b (tareas automáticas), SPEC-002c (guía paso a paso), SPEC-003 (alcance 12) y la prueba de punta a punta del 3 dic 2026.
