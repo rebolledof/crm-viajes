@@ -1,7 +1,7 @@
 # Tareas SPEC-007 Omnicanal
 
-- [x] T-103 Spec de WhatsApp (simulador y Meta) y correo con Gmail; borrador para aprobación de Felipe (4 dic 2026)
-- [ ] T-104 Parte 1: simulador de WhatsApp, WhatsApp en la bandeja, ventana de 24 horas, plantillas y adjuntos (AC-710 a AC-719, AC-722 a AC-724)
+- [x] T-103 Spec de WhatsApp (simulador y Meta) y correo con Gmail; borrador para aprobación de Felipe (4 dic 2026); aprobada el mismo día
+- [x] T-104 Parte 1: simulador de WhatsApp, WhatsApp en la bandeja, ventana de 24 horas, plantillas y adjuntos (AC-710 a AC-719, AC-722 a AC-724)
 - [ ] T-105 Prueba independiente de la parte 1 con otro modelo antes del merge
 - [ ] T-106 Felipe crea la app de Google en modo personal con la cuenta de Gmail del piloto (guía con capturas)
 - [ ] T-107 Parte 2: conectar Gmail, recibir, responder en el hilo, respuestas desde Gmail y adjuntos (AC-700 a AC-709)
