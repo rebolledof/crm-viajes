@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { activities, contacts, conversations, messages, opportunities, quoteVersions, quotes } from "@/db/schema";
 import { buildNextUp } from "@/domain/next-up";
@@ -42,12 +42,10 @@ export async function contactTimeline(tx: Tx, userId: string, agencyId: string, 
   const acts = await tx
     .select()
     .from(activities)
-    .where(and(eq(activities.contactId, contactId), eq(activities.agencyId, agencyId)))
+    .where(and(eq(activities.contactId, contactId), eq(activities.agencyId, agencyId), notInArray(activities.kind, [...TIMELINE_SKIPPED_KINDS])))
     .orderBy(desc(activities.createdAt))
-    .limit(take + 50);
-  const fromActivities: TimelineEntry[] = acts
-    .filter((a) => !TIMELINE_SKIPPED_KINDS.has(a.kind))
-    .map((a) => ({ source: "actividad", key: `a-${a.id}`, at: a.createdAt, actorId: a.actorId, tag: activityTag(a.kind), href: activityHref(a.kind, a.data, a.opportunityId), kind: a.kind, data: a.data }));
+    .limit(take);
+  const fromActivities: TimelineEntry[] = acts.map((a) => ({ source: "actividad", key: `a-${a.id}`, at: a.createdAt, actorId: a.actorId, tag: activityTag(a.kind), href: activityHref(a.kind, a.data, a.opportunityId), kind: a.kind, data: a.data }));
 
   const msgs = await tx
     .select({ id: messages.id, at: messages.createdAt, direction: messages.direction, via: messages.via, body: messages.body, authorId: messages.authorId, conversationId: messages.conversationId, writtenName: conversations.writtenName })
@@ -76,7 +74,8 @@ export async function contactTimeline(tx: Tx, userId: string, agencyId: string, 
     .innerJoin(quotes, eq(quotes.id, quoteVersions.quoteId))
     .innerJoin(opportunities, eq(opportunities.id, quotes.opportunityId))
     .where(and(eq(opportunities.contactId, contactId), eq(quoteVersions.agencyId, agencyId), or(isNotNull(quoteVersions.sentAt), inArray(quoteVersions.status, ["aceptada", "rechazada"]))))
-    .orderBy(desc(quoteVersions.sentAt))
+    // Lo último que pasó con cada versión (enviada o decidida) decide qué entra en el límite.
+    .orderBy(desc(sql`greatest(${quoteVersions.sentAt}, ${quoteVersions.decidedAt})`))
     .limit(take);
   const fromQuotes: TimelineEntry[] = [];
   for (const v of versions) {

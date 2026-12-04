@@ -7,4 +7,4 @@
 - [x] T-099 Parte B: Mi día "Lo que sigue", cinco palabras y "¿Qué es cada cosa?" (AC-610 a AC-616)
 - [x] T-100 Prueba independiente de la parte B con otro modelo (Sonnet 5.5, 4 dic 2026: H-1, H-2 y H-4 corregidos; H-3 pendiente de decisión de Felipe; H-5 y H-6 anotados)
 - [x] T-101 Parte C: ficha del cliente con lo que sigue y línea de tiempo (AC-620 a AC-624)
-- [ ] T-102 Prueba independiente de la parte C con otro modelo
+- [x] T-102 Prueba independiente de la parte C con otro modelo

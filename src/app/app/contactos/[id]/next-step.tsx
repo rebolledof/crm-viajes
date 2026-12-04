@@ -65,7 +65,7 @@ export function NextStepStrip({ name, main, more, me, role, members, back, canWr
             perms?.complete ? null : <span className="text-xs text-slate-600">{owner ? `La hace ${owner}.` : ""}</span>
           ) : (
             <Link href={itemHref(main)} className={`${buttonClass} justify-center`}>
-              Hecho: {main.tag === "mensaje" ? "responder" : main.tag === "cotizacion" ? "revisar la cotización" : "programar"} <Icon name="arrow" className="size-3.5" />
+              {main.tag === "mensaje" ? "Ir a responder" : main.tag === "cotizacion" ? "Revisar la cotización" : "Decidir qué sigue"} <Icon name="arrow" className="size-3.5" />
             </Link>
           )}
           {canWrite && main.tag !== "tarea" && <a href={newTaskHref(back)} className={`${secondaryButtonClass} justify-center`}>Cambiar: programar una tarea</a>}
