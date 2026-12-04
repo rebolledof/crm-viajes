@@ -160,7 +160,7 @@ export async function sendWhatsApp(tx: Tx, userId: string, agencyId: string, con
     params = input.params.slice(0, t.paramCount).map((p) => p.trim());
     if (params.length !== t.paramCount) throw new AppError("template_params");
     params.forEach((p, i) => {
-      if (templateParamProblem(p)) throw new AppError("template_params", undefined, `param.${i}`);
+      if (templateParamProblem(p)) throw new AppError("template_params", undefined, `param.${i + 1}`);
     });
     body = renderTemplate(t.body, params);
     templateId = t.id;
@@ -300,6 +300,9 @@ export async function simulatorThread(tx: Tx, userId: string, agencyId: string, 
       externalId: messages.externalId,
       reaction: messages.reaction,
       attachmentId: sql<string | null>`(select a.id from public.message_attachments a where a.message_id = ${messages.id} limit 1)`,
+      attachmentKind: sql<string | null>`(select a.kind from public.message_attachments a where a.message_id = ${messages.id} limit 1)`,
+      attachmentName: sql<string | null>`(select a.file_name from public.message_attachments a where a.message_id = ${messages.id} limit 1)`,
+      conversationId: messages.conversationId,
     })
     .from(messages)
     .innerJoin(conversations, eq(conversations.id, messages.conversationId))
@@ -314,7 +317,17 @@ export async function simulatorThread(tx: Tx, userId: string, agencyId: string, 
   }
   return {
     contact: { id: c.id, name: c.name, phone: phone?.e164 ?? null },
-    messages: rows.map((m) => ({ id: m.id, direction: m.direction, body: m.body, kind: m.kind, createdAt: m.createdAt.toISOString(), deliveryStatus: m.deliveryStatus, reaction: m.reaction, attachmentId: m.attachmentId })),
+    conversationId: rows.at(-1)?.conversationId ?? null,
+    messages: rows.map((m) => ({
+      id: m.id,
+      direction: m.direction,
+      body: m.body,
+      kind: m.kind,
+      createdAt: m.createdAt.toISOString(),
+      deliveryStatus: m.deliveryStatus,
+      reaction: m.reaction,
+      attachment: m.attachmentId ? { id: m.attachmentId, kind: m.attachmentKind ?? "documento", name: m.attachmentName } : null,
+    })),
   };
 }
 
@@ -387,6 +400,18 @@ export async function attachmentFile(tx: Tx, userId: string, agencyId: string, i
     .where(and(eq(messageAttachments.id, id), eq(messageAttachments.agencyId, agencyId), isNotNull(messageAttachments.messageId)));
   if (!row || !row.data) throw new AppError("not_found");
   return row as typeof row & { data: Buffer };
+}
+
+/** Última conversación de WhatsApp del cliente, para el botón "WhatsApp" de la ficha (AC-724). */
+export async function latestWhatsAppConversation(tx: Tx, agencyId: string, contactId: string): Promise<string | null> {
+  requireIds(contactId);
+  const [row] = await tx
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(and(eq(conversations.agencyId, agencyId), eq(conversations.contactId, contactId), sql`${conversations.channel} = 'whatsapp'`))
+    .orderBy(desc(conversations.createdAt))
+    .limit(1);
+  return row?.id ?? null;
 }
 
 /** Estado de la ventana de 24 horas de una conversación de WhatsApp, para la pantalla. */

@@ -112,6 +112,17 @@ describe("simulador de WhatsApp (AC-710, AC-711, AC-713)", () => {
     expect(ct).toMatchObject({ fullName: "Carlos Ruiz", simulated: false, source: "WhatsApp" });
   });
 
+  it("un aviso de Meta que llega con retraso conserva la hora en que escribió el cliente (y la ventana cuenta desde ahí)", async () => {
+    const a = await newAgency("WA tarde", false);
+    await connectMeta(a, "1098765432444");
+    const at = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    at.setMilliseconds(0);
+    await metaPost(webhookBody(inboundValue("1098765432444", { id: "wamid.TARDE", from: "573005550444", name: "Rosa", at, text: "Hola" })));
+    const [m] = await t.db.select().from(messages).where(eq(messages.externalId, "wamid.TARDE"));
+    expect(m.createdAt.toISOString()).toBe(at.toISOString());
+    expect((await conv(m.conversationId)).lastInboundAt?.toISOString()).toBe(at.toISOString());
+  });
+
   it("AC-712: un aviso repetido con el mismo identificador no duplica el mensaje", async () => {
     const a = await newAgency("WA 712", false);
     await connectMeta(a, "1098765432712");

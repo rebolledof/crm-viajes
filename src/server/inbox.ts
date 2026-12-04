@@ -27,7 +27,7 @@ import { recordAudit, requirePermission } from "./agencies";
 import { createOpportunity } from "./opportunities";
 import { currentConsents, logActivity, sendableEmail, sendablePhone } from "./contacts";
 import { AppError, fieldError, pgError, requireIds, rethrowBusiness } from "./errors";
-import { sendWhatsApp } from "./whatsapp";
+import { attachmentsFor, sendWhatsApp } from "./whatsapp";
 
 /** Condición "sin responder": abierta y con el plazo vencido (RF-265). */
 const overdue = (now: Date) => and(eq(conversations.status, "abierta"), lt(conversations.replyDueAt, now));
@@ -48,6 +48,8 @@ export type InboxRow = {
   /** SPEC-005: nombre que escribió la persona y si hay que confirmar quién escribió. */
   writtenName: string | null;
   identityStatus: "por_confirmar" | "confirmada" | "separada" | null;
+  /** SPEC-007: conversación del simulador de WhatsApp (no salió a WhatsApp real). */
+  simulated: boolean;
 };
 
 export async function listConversations(
@@ -90,6 +92,7 @@ export async function listConversations(
       contactName: contacts.fullName,
       writtenName: conversations.writtenName,
       identityStatus: conversations.identityStatus,
+      simulated: conversations.simulated,
       preview: sql<string | null>`(select left(m.body, 140) from public.messages m where m.conversation_id = ${conversations.id} order by m.created_at desc limit 1)`,
     })
     .from(conversations)
@@ -193,6 +196,8 @@ export async function getConversation(tx: Tx, userId: string, agencyId: string, 
     contactName: conv.contactName,
     agencyName: conv.agencyName,
     messages: msgs,
+    /** SPEC-007: archivos de los mensajes (fotos, audios, documentos de WhatsApp). */
+    attachments: await attachmentsFor(tx, agencyId, msgs.map((m) => m.id)),
     events,
     /** Todos los datos del contacto, para comparar con lo que escribió la persona (SPEC-005). */
     phones,

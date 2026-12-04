@@ -291,6 +291,21 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
           ["Plantillas propias de asesores", typeof c.allowPersonalTemplates === "boolean" ? (c.allowPersonalTemplates ? "permitidas" : "no permitidas") : undefined],
         ]),
       };
+    // SPEC-007: WhatsApp.
+    case "whatsapp.mode": {
+      const modes: Record<string, string> = { apagado: "apagado", simulador: "simulador", meta: "número de Meta" };
+      return { text: `Cambió WhatsApp a ${modes[str(c.to) ?? ""] ?? "otro modo"}`, details: lines([["Antes", modes[str(c.from) ?? ""]]]) };
+    }
+    case "whatsapp.simulator_purged":
+      return { text: "Borró los datos del simulador de WhatsApp", details: lines([["Clientes de prueba borrados", c.deleted != null ? String(c.deleted) : undefined], ["Conservados por tener cotización", c.kept ? String(c.kept) : undefined]]) };
+    case "whatsapp_template.created":
+      return { text: `Creó la plantilla de WhatsApp ${q(str(c.name), "nueva")}`, details: [] };
+    case "whatsapp_template.updated":
+      return { text: `Editó la plantilla de WhatsApp ${q(str(c.name), "")}`.trim(), details: [] };
+    case "whatsapp_template.deleted":
+      return { text: `Borró la plantilla de WhatsApp ${q(str(c.name), "")}`.trim(), details: [] };
+    case "whatsapp_template.reviewed":
+      return { text: `${c.status === "rechazada" ? "Rechazó" : "Aprobó"} en el simulador la plantilla de WhatsApp ${q(str(c.name), "")}`.trim(), details: [] };
   }
   // Acción nueva sin texto todavía: se muestra legible en lo posible, nunca como JSON.
   const details = Object.entries(c)

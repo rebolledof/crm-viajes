@@ -91,7 +91,19 @@ export async function resolveConversationAction(fd: FormData): Promise<void> {
   redirect(r.ok ? inboxUrl(fd, id, "resuelta") : errorUrl(fd, id, r.code));
 }
 
-export type ReplyState = { link?: string; via?: ReplyVia; sent?: boolean; doneTasks?: string[]; needsNextStep?: boolean; error?: string; field?: string; body?: string; at?: number };
+export type ReplyState = {
+  link?: string;
+  via?: ReplyVia;
+  sent?: boolean;
+  /** SPEC-007: la respuesta salió directo por WhatsApp desde el CRM (sin abrir otra app). */
+  direct?: boolean;
+  doneTasks?: string[];
+  needsNextStep?: boolean;
+  error?: string;
+  field?: string;
+  body?: string;
+  at?: number;
+};
 
 /**
  * Registra la respuesta. WhatsApp y correo devuelven el enlace que abre la app con el texto; el
@@ -103,10 +115,13 @@ export async function replyAction(_prev: ReplyState, fd: FormData): Promise<Repl
   const rawVia = str(fd, "via");
   const via: ReplyVia = rawVia === "correo" ? "correo" : rawVia === "chat" ? "chat" : "whatsapp";
   const body = str(fd, "body");
-  const r = await run(() => withUser(db, user, (tx) => replyConversation(tx, user.id, agencyId, id, { body, via })));
-  if (!r.ok) return { error: errorMessage(r.code, r.field), field: r.field ?? "body", body, at: Date.now() };
+  // SPEC-007: pasadas 24 horas, WhatsApp solo admite una plantilla aprobada con sus datos.
+  const templateId = str(fd, "templateId");
+  const template = templateId ? { id: templateId, params: Array.from({ length: 10 }, (_, i) => fd.get(`param.${i + 1}`)).filter((v): v is string => typeof v === "string") } : undefined;
+  const r = await run(() => withUser(db, user, (tx) => replyConversation(tx, user.id, agencyId, id, { body, via, template })));
+  if (!r.ok) return { error: errorMessage(r.code, r.field), field: r.field ?? (template ? "templateId" : "body"), body, at: Date.now() };
   revalidatePath("/app", "layout");
-  return { link: r.value.link ?? undefined, via, sent: true, doneTasks: r.value.doneTasks, needsNextStep: r.value.needsNextStep, at: Date.now() };
+  return { link: r.value.link ?? undefined, via, sent: true, direct: fd.get("direct") === "1", doneTasks: r.value.doneTasks, needsNextStep: r.value.needsNextStep, at: Date.now() };
 }
 
 /** "Crear oportunidad" desde la conversación (RF-275). */
