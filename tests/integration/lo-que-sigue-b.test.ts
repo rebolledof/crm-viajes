@@ -72,6 +72,8 @@ describe("Mi día: Lo que sigue (SPEC-006 parte B)", () => {
     const a = await newAgency("Mi día 611");
     const marta = await contact(a, a.ana, "Marta Cotiza");
     const opp = await as(t.db, a.ana, (tx) => createOpportunity(tx, a.ana.id, a.id, { contactId: marta, destination: "San Andrés", ownerId: a.ana.id }));
+    // Sin las tareas automáticas del viaje: según la hora del día ya vencen hoy y, como vencen antes, le ganan a la cotización.
+    await t.admin`update public.tasks set status = 'cancelada' where opportunity_id = ${opp}`;
     // Con una tarea para la próxima semana, para que el viaje no salga como "sin tarea".
     await as(t.db, a.ana, (tx) => createTask(tx, a.ana.id, a.id, { contactId: marta, opportunityId: opp, kind: "llamada", title: "Llamar a Marta", dueAt: inHours(24 * 7), assigneeId: a.ana.id }));
     const q = await as(t.db, a.ana, (tx) => createQuote(tx, a.ana.id, a.id, { opportunityId: opp, now: new Date() }));
@@ -93,7 +95,7 @@ describe("Mi día: Lo que sigue (SPEC-006 parte B)", () => {
     );
     await as(t.db, a.ana, (tx) => tx.update(quoteVersions).set({ status: "enviada" }).where(eq(quoteVersions.id, q.versionId)));
     const r = await as(t.db, a.ana, (tx) => myNextUp(tx, a.ana.id, a.id, new Date()));
-    // Sus otras tareas (la llamada y las del seguimiento del viaje) quedan en "y N cosas más".
+    // Su llamada de la próxima semana queda en "y N cosas más".
     expect(view(r.groups, "hoy").map((x) => x.slice(0, 2))).toEqual([["Marta Cotiza", "cotizacion"]]);
     expect(r.groups.hoy[0].more.some((m) => m.tag === "tarea" && m.title === "Llamar a Marta")).toBe(true);
     expect(r.groups.hoy[0].main).toMatchObject({ tag: "cotizacion", daysToExpire: 1, versionId: q.versionId });

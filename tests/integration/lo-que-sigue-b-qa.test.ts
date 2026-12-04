@@ -43,6 +43,8 @@ const names = (r: Awaited<ReturnType<typeof myNextUp>>) => [...r.groups.ahora, .
 async function sentQuote(a: Agency, owner: SessionUser, who: string, validInDays: number) {
   const c = await contact(a, owner, who);
   const opp = await as(t.db, owner, (tx) => createOpportunity(tx, owner.id, a.id, { contactId: c, destination: "Cali", ownerId: owner.id }));
+  // Sin las tareas automáticas del viaje: según la hora del día ya vencen hoy y le ganan a la cotización.
+  await t.admin`update public.tasks set status = 'cancelada' where opportunity_id = ${opp}`;
   await as(t.db, owner, (tx) => createTask(tx, owner.id, a.id, { contactId: c, opportunityId: opp, kind: "llamada", title: "Llamar", dueAt: new Date(Date.now() + 9 * 86400_000), assigneeId: owner.id }));
   const q = await as(t.db, owner, (tx) => createQuote(tx, owner.id, a.id, { opportunityId: opp, now: new Date() }));
   await as(t.db, owner, (tx) =>
