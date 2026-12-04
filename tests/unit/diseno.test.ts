@@ -113,7 +113,7 @@ describe("logo (RF-242)", () => {
 
 describe("preferencias personales (RF-243, RF-244)", () => {
   it("por defecto el menú va arriba, abierto, y el tema es claro (AC-244)", () => {
-    expect(DEFAULT_PREFERENCES).toEqual({ navLayout: "top", navCollapsed: false, theme: "light" });
+    expect(DEFAULT_PREFERENCES).toEqual({ navLayout: "top", navCollapsed: false, theme: "light", hideWordGuide: false });
     expect(toPreferences(undefined)).toEqual(DEFAULT_PREFERENCES);
   });
 
@@ -122,7 +122,7 @@ describe("preferencias personales (RF-243, RF-244)", () => {
     expect(isNavLayout("bottom")).toBe(false);
     expect(isTheme("system")).toBe(true);
     expect(isTheme("rosa")).toBe(false);
-    expect(toPreferences({ navLayout: "side", navCollapsed: true, theme: "dark" })).toEqual({ navLayout: "side", navCollapsed: true, theme: "dark" });
+    expect(toPreferences({ navLayout: "side", navCollapsed: true, theme: "dark", hideWordGuide: true })).toEqual({ navLayout: "side", navCollapsed: true, theme: "dark", hideWordGuide: true });
     expect(toPreferences({ navLayout: "x", navCollapsed: "si", theme: 3 })).toEqual(DEFAULT_PREFERENCES);
   });
 });
@@ -167,11 +167,11 @@ describe("plan del día (RF-245)", () => {
   it("sin nada pendiente, el día queda al día", () => {
     const plan = dayPlan({ overdue: 0, today: 0, withoutNext: 0 });
     expect(plan.map((s) => s.state)).toEqual(["hecho", "hecho", "hecho", "actual"]);
-    expect(plan[2].detail).toBe("Todas tienen plan");
+    expect(plan[2].detail).toBe("Todos tienen plan");
   });
 
   it("usa singular y plural", () => {
-    expect(dayPlan({ overdue: 1, today: 0, withoutNext: 1 })[2].detail).toBe("1 oportunidad sin plan");
+    expect(dayPlan({ overdue: 1, today: 0, withoutNext: 1 })[2].detail).toBe("1 viaje sin plan");
   });
 });
 

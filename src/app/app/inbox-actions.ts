@@ -21,6 +21,7 @@ import {
   updateSavedReply,
   type ReplyVia,
 } from "@/server/inbox";
+import { confirmIdentity, separateContact } from "@/server/identity";
 import { requireActiveAgency } from "@/server/session";
 
 const str = (fd: FormData, k: string) => fd.get(k)?.toString() ?? "";
@@ -90,7 +91,7 @@ export async function resolveConversationAction(fd: FormData): Promise<void> {
   redirect(r.ok ? inboxUrl(fd, id, "resuelta") : errorUrl(fd, id, r.code));
 }
 
-export type ReplyState = { link?: string; via?: ReplyVia; sent?: boolean; error?: string; field?: string; body?: string; at?: number };
+export type ReplyState = { link?: string; via?: ReplyVia; sent?: boolean; doneTasks?: string[]; needsNextStep?: boolean; error?: string; field?: string; body?: string; at?: number };
 
 /**
  * Registra la respuesta. WhatsApp y correo devuelven el enlace que abre la app con el texto; el
@@ -105,7 +106,7 @@ export async function replyAction(_prev: ReplyState, fd: FormData): Promise<Repl
   const r = await run(() => withUser(db, user, (tx) => replyConversation(tx, user.id, agencyId, id, { body, via })));
   if (!r.ok) return { error: errorMessage(r.code, r.field), field: r.field ?? "body", body, at: Date.now() };
   revalidatePath("/app", "layout");
-  return { link: r.value.link ?? undefined, via, sent: true, at: Date.now() };
+  return { link: r.value.link ?? undefined, via, sent: true, doneTasks: r.value.doneTasks, needsNextStep: r.value.needsNextStep, at: Date.now() };
 }
 
 /** "Crear oportunidad" desde la conversación (RF-275). */
@@ -178,4 +179,27 @@ export async function updateInboxSettingsAction(_prev: FormState, fd: FormData):
   if (!r.ok) return failed(fd, r);
   revalidatePath("/app/configuracion/canales");
   redirect("/app/configuracion/canales?ok=ajustes");
+}
+
+// ---------------------------------------------------------------------------------------------
+// SPEC-005: confirmar quién escribió o separarlo en un cliente nuevo.
+
+/** "Sí, es la misma persona" (RF-502). */
+export async function confirmIdentityAction(fd: FormData): Promise<void> {
+  const { user, agencyId, db } = await ctx();
+  const id = str(fd, "conversationId");
+  const r = await run(() => withUser(db, user, (tx) => confirmIdentity(tx, user.id, agencyId, id)));
+  revalidatePath("/app", "layout");
+  redirect(r.ok ? inboxUrl(fd, id, "identidad_confirmada") : errorUrl(fd, id, r.code));
+}
+
+/** "Crear contacto y mover lo marcado" (RF-503). Los errores vuelven a la pantalla de separar. */
+export async function separateContactAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const { user, agencyId, db } = await ctx();
+  const id = str(fd, "conversationId");
+  const extra = fd.getAll("extra").map((v) => v.toString());
+  const r = await run(() => withUser(db, user, (tx) => separateContact(tx, user.id, agencyId, id, { extraConversationIds: extra, moveOpportunity: fd.get("moveOpportunity") === "on" })));
+  if (!r.ok) return failed(fd, r);
+  revalidatePath("/app", "layout");
+  redirect(inboxUrl(fd, id, "separado"));
 }

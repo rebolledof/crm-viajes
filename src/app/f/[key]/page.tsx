@@ -61,7 +61,7 @@ export default async function WebFormPage({ params, searchParams }: Props) {
               <a href={`/f/${key}${embed ? "?embed=1" : ""}`} className="text-sm font-medium text-brand-text underline">Enviar otra consulta</a>
             </div>
           ) : !info.active ? (
-            <Notice>Este formulario no está recibiendo consultas por ahora. Escríbenos por otro medio de contacto de la agencia.</Notice>
+            <Notice>Este formulario no está recibiendo consultas por ahora. Escríbenos por otro canal de la agencia.</Notice>
           ) : (
             <ActionForm action={submitWebFormAction} className="grid gap-4 sm:grid-cols-2">
               <input type="hidden" name="key" value={key} />

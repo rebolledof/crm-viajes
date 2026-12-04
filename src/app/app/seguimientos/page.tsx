@@ -54,11 +54,11 @@ export default async function SeguimientosPage({ searchParams }: { searchParams:
     <div className="flex flex-col gap-4">
       <PageHeader
         icon="repeat"
-        title="Plantillas de seguimiento"
+        title="Tareas automáticas"
         actions={(isAdmin || canPersonal) && <Link href="/app/seguimientos/nueva" className={buttonClass}>{isAdmin ? "Nueva plantilla" : "Nueva plantilla personal"}</Link>}
       >
           <p className="max-w-3xl text-sm text-slate-600">
-            Crean tareas solas cuando llega una oportunidad o cambia de etapa, con fecha dentro del horario laboral y un mensaje sugerido. Las pendientes se cancelan solas cuando la oportunidad avanza. Nada se envía automáticamente.
+            Crean tareas solas cuando llega un viaje o cambia de etapa, con fecha dentro del horario laboral y un mensaje sugerido. Las pendientes se cancelan solas cuando el viaje avanza. Nada se envía automáticamente.
           </p>
       </PageHeader>
       <Flash sp={sp} />
@@ -72,7 +72,7 @@ export default async function SeguimientosPage({ searchParams }: { searchParams:
         <section className="flex flex-col gap-3">
           <h2 className="font-medium text-slate-900">{isAdmin ? "Personales de los asesores" : "Mis plantillas personales"} ({personal.length})</h2>
           {personal.length === 0 ? (
-            <Notice>Aún no tienes plantillas personales. Se aplican solo a las oportunidades de las que eres responsable.</Notice>
+            <Notice>Aún no tienes plantillas personales. Se aplican solo a los viajes de los que eres responsable.</Notice>
           ) : (
             <ul className="flex flex-col gap-2">{personal.map(card)}</ul>
           )}
@@ -97,7 +97,7 @@ export default async function SeguimientosPage({ searchParams }: { searchParams:
             </Field>
             <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-4">
               <input type="checkbox" name="allowPersonalTemplates" defaultChecked={settings.allowPersonalTemplates} />
-              Los asesores pueden crear plantillas personales (solo se aplican a sus oportunidades)
+              Los asesores pueden crear plantillas personales (solo se aplican a sus viajes)
             </label>
             <p className="text-xs text-slate-500 sm:col-span-4">Hora de Colombia. El domingo no se trabaja. Los festivos aún no se descuentan.</p>
             <div className="sm:col-span-4">

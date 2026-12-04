@@ -39,7 +39,7 @@ export function TopTabs({ items, more }: { items: NavItem[]; more: NavItem[] }) 
           summaryClassName={`flex h-full cursor-pointer items-center gap-1 border-b-[3px] px-3.5 text-sm ${moreActive ? "border-accent bg-brand-softer font-semibold text-slate-900" : "border-transparent text-slate-700 hover:bg-slate-50"}`}
           summary={
             <>
-              Administración <Icon name="down" className="size-3.5" />
+              Configuración <Icon name="down" className="size-3.5" />
             </>
           }
           panelClassName="left-0 top-full mt-1 w-56"

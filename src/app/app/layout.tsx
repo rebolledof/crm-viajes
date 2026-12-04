@@ -39,14 +39,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     ? [
         { href: "/app", label: "Mi día", icon: "home", badge: due || undefined },
         { href: "/app/bandeja", label: "Bandeja", icon: "inbox", badge: inbox || undefined, badgeTone: "alert", badgeLabel: "sin responder" },
-        { href: "/app/contactos", label: "Contactos", icon: "users" },
-        { href: "/app/oportunidades", label: "Oportunidades", icon: "kanban" },
+        { href: "/app/contactos", label: "Clientes", icon: "users" },
+        { href: "/app/oportunidades", label: "Viajes", icon: "kanban" },
         { href: "/app/tareas", label: "Tareas", icon: "check" },
-        { href: "/app/seguimientos", label: "Seguimientos", icon: "repeat" },
       ]
     : [];
   const admin: NavItem[] = active
     ? [
+        // SPEC-006 alcance 10: es configuración; los asesores también la usan para sus plantillas personales.
+        { href: "/app/seguimientos", label: "Tareas automáticas", icon: "repeat" },
         ...(can(active.role, "pipeline.manage") ? [{ href: "/app/embudo", label: "Etapas del embudo", icon: "sliders" } as NavItem] : []),
         ...(can(active.role, "team.manage") ? [{ href: "/app/equipo", label: "Equipo", icon: "users" } as NavItem] : []),
         ...(can(active.role, "audit.read") ? [{ href: "/app/auditoria", label: "Auditoría", icon: "shield" } as NavItem] : []),
@@ -82,7 +83,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
               {admin.length > 0 && (
                 <>
                   <p className={prefs.navCollapsed ? "mx-4 mt-3 mb-1 border-t border-slate-100" : "px-5 pt-4 pb-1.5 text-[11px] font-semibold tracking-wide text-slate-600 uppercase"}>
-                    {prefs.navCollapsed ? <span className="sr-only">Administración</span> : "Administración"}
+                    {prefs.navCollapsed ? <span className="sr-only">Configuración</span> : "Configuración"}
                   </p>
                   <SideLinks items={admin} collapsed={prefs.navCollapsed} />
                 </>
@@ -154,8 +155,8 @@ function GlobalSearch() {
   return (
     <form role="search" action="/app/contactos" className="flex items-center gap-2 rounded border border-slate-300 bg-surface px-3 text-sm text-slate-500 focus-within:outline-2 focus-within:outline-brand">
       <Icon name="search" className="size-4" />
-      <label htmlFor="buscar-global" className="sr-only">Buscar contactos</label>
-      <input id="buscar-global" name="q" type="search" maxLength={100} placeholder="Buscar contactos por nombre, teléfono o correo" className="w-full bg-transparent py-1.5 text-slate-900 outline-none placeholder:text-slate-500" />
+      <label htmlFor="buscar-global" className="sr-only">Buscar clientes</label>
+      <input id="buscar-global" name="q" type="search" maxLength={100} placeholder="Buscar clientes por nombre, teléfono o correo" className="w-full bg-transparent py-1.5 text-slate-900 outline-none placeholder:text-slate-500" />
     </form>
   );
 }

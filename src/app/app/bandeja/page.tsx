@@ -30,6 +30,7 @@ import { Flash, describeActivity, fechaHora, type SearchParams } from "../crm-ui
 import {
   assignConversationAction,
   createConversationOpportunityAction,
+  confirmIdentityAction,
   linkConversationOpportunityAction,
   resolveConversationAction,
   takeConversationAction,
@@ -45,11 +46,11 @@ const CHANNEL_TONE: Record<InboundKind, string> = {
 const STEP_ICON: Record<ConversationStep, IconName> = { tomar: "hand", responder: "send", esperando: "clock", crear_oportunidad: "plus", resuelta: "done" };
 
 const EMPTY: Record<InboxFilter, string> = {
-  sin_responder: "No hay conversaciones sin responder. ¡Vas al día! Las nuevas aparecen aquí cuando pasan el tiempo máximo sin respuesta.",
-  mias: "No tienes conversaciones abiertas. Toma una de \"Sin asignar\" para empezar.",
-  sin_asignar: "No hay conversaciones esperando responsable.",
-  todas: "Aún no llegan mensajes. Comparte el enlace del formulario web de la agencia (Administración › Canales de entrada) para recibir consultas aquí.",
-  resueltas: "Todavía no hay conversaciones resueltas.",
+  sin_responder: "No hay mensajes sin responder. ¡Vas al día! Los nuevos aparecen aquí cuando pasan el tiempo máximo sin respuesta.",
+  mias: "No tienes mensajes abiertos. Toma uno de \"Sin asignar\" para empezar.",
+  sin_asignar: "No hay mensajes esperando responsable.",
+  todas: "Aún no llegan mensajes. Comparte el enlace del formulario web de la agencia (Configuración › Canales de entrada) para recibir consultas aquí.",
+  resueltas: "Todavía no hay mensajes resueltos.",
 };
 
 /**
@@ -121,7 +122,7 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-900">
           <Icon name="alert" className="size-5" />
           <span className="min-w-0 flex-1">
-            <b>{counts0.unansweredTeam === 1 ? "1 conversación del equipo sin responder" : `${counts0.unansweredTeam} conversaciones del equipo sin responder`}</b> (pasaron el tiempo máximo en horario laboral)
+            <b>{counts0.unansweredTeam === 1 ? "1 mensaje del equipo sin responder" : `${counts0.unansweredTeam} mensajes del equipo sin responder`}</b> (pasaron el tiempo máximo en horario laboral)
             {counts0.byAssignee.length > 0 && ": "}
             {counts0.byAssignee.map((b) => `${b.n} ${b.assigneeId ? `de ${who(b.assigneeId)}` : "sin asignar"}`).join(", ")}.
           </span>
@@ -134,13 +135,13 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
       )}
       {!isAdmin && others.length === 0 && counts0.unansweredMine > 0 && filter !== "sin_responder" && (
         <Notice tone="error">
-          Tienes {counts0.unansweredMine === 1 ? "1 conversación" : `${counts0.unansweredMine} conversaciones`} sin responder. <Link href={href({ f: "sin_responder", c: null })} className="font-medium underline">Respóndelas primero</Link>.
+          Tienes {counts0.unansweredMine === 1 ? "1 mensaje" : `${counts0.unansweredMine} mensajes`} sin responder. <Link href={href({ f: "sin_responder", c: null })} className="font-medium underline">Respóndelos primero</Link>.
         </Notice>
       )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)_300px]">
         {/* Lista */}
-        <Card title="Conversaciones" icon="inbox" bodyClassName="" className={detail ? "hidden lg:block" : ""}>
+        <Card title="Mensajes" icon="inbox" bodyClassName="" className={detail ? "hidden lg:block" : ""}>
           <nav aria-label="Filtros de la bandeja" className="flex flex-wrap gap-1 border-b border-slate-100 px-3 py-2">
             {INBOX_FILTERS.map((f) => (
               <Link
@@ -166,7 +167,7 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
           </form>
           {rows.length === 0 ? (
             <div className="p-3">
-              <Notice>{q ? `No hay conversaciones que coincidan con “${q}” en este filtro.` : EMPTY[filter]}</Notice>
+              <Notice>{q ? `No hay mensajes que coincidan con “${q}” en este filtro.` : EMPTY[filter]}</Notice>
             </div>
           ) : (
             <ul>
@@ -174,6 +175,8 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
                 const late = isUnanswered(r, now);
                 const step = conversationStep(r);
                 const sel = r.id === selectedId;
+                // SPEC-005: si hay que confirmar quién escribió, se ve el nombre que escribió la persona.
+                const pending = r.identityStatus === "por_confirmar" && !!r.writtenName;
                 return (
                   <li key={r.id}>
                     <Link
@@ -184,9 +187,14 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
                       <ChannelBadge kind={r.channel} />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="flex items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{r.contactName}</span>
+                          <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{pending ? r.writtenName : r.contactName}</span>
                           <span className={`text-xs whitespace-nowrap ${late ? "font-semibold text-red-700" : "text-slate-600"}`}>{waitLabel(r.lastInboundAt ?? r.updatedAt, now)}</span>
                         </span>
+                        {pending && (
+                          <span className="inline-flex items-center gap-1 self-start rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                            <Icon name="alert" className="size-3.5" /> ¿Es {r.contactName}? Confírmalo
+                          </span>
+                        )}
                         <span className="truncate text-xs text-slate-600">{r.preview ?? r.subject ?? ""}</span>
                         <span className="flex flex-wrap items-center gap-1.5">
                           <StatusChip status={r.status} late={late} />
@@ -207,11 +215,11 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
 
         {/* Conversación */}
         {detail ? (
-          <Conversation detail={detail} role={active.role} me={user.id} filter={filter} who={who} members={members} replies={replies.map((r) => ({ id: r.id, title: r.title, shortcut: r.shortcut, body: r.body, personal: !!r.ownerId }))} agencyName={active.agencyName} myName={displayName(user.email)} now={now} backHref={href({ c: null })} />
+          <Conversation detail={detail} role={active.role} me={user.id} filter={filter} who={who} members={members} replies={replies.map((r) => ({ id: r.id, title: r.title, shortcut: r.shortcut, body: r.body, personal: !!r.ownerId }))} agencyName={active.agencyName} myName={displayName(user.email)} now={now} backHref={href({ c: null })} justSeparated={sp.ok === "separado"} />
         ) : (
           <Card className="hidden lg:block xl:col-span-2" bodyClassName="flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-slate-600">
             <Icon name="inbox" className="size-10 text-slate-400" />
-            <p className="font-semibold text-slate-800">Elige una conversación de la lista</p>
+            <p className="font-semibold text-slate-800">Elige un mensaje de la lista</p>
             <p>Empieza por las que están en rojo: llevan más tiempo esperando.</p>
           </Card>
         )}
@@ -249,6 +257,7 @@ function Conversation({
   myName,
   now,
   backHref,
+  justSeparated,
 }: {
   detail: Detail;
   role: "admin" | "asesor" | "lectura";
@@ -261,6 +270,7 @@ function Conversation({
   myName: string;
   now: Date;
   backHref: string;
+  justSeparated: boolean;
 }) {
   const c = detail.conversation;
   const acts = conversationActions(role, me, c);
@@ -275,8 +285,8 @@ function Conversation({
   const channels = [
     // El chat se responde en el chat; WhatsApp y correo quedan como alternativa si dejó esos datos.
     ...(isChat ? [{ via: "chat" as const, label: "Enviar por chat", blocked: null }] : []),
-    { via: "whatsapp" as const, label: "Enviar por WhatsApp", blocked: !detail.phone ? "El contacto no dejó teléfono." : detail.phoneUnverified ? "El teléfono llegó por el formulario o el chat y está sin verificar; confírmalo en la ficha del contacto." : !detail.whatsappAllowed ? "El contacto retiró el permiso de WhatsApp." : null },
-    { via: "correo" as const, label: "Enviar por correo", blocked: !detail.email ? "El contacto no dejó correo." : detail.emailUnverified ? "El correo llegó por el formulario o el chat y está sin verificar; confírmalo en la ficha del contacto." : !detail.emailAllowed ? "El contacto retiró el permiso de correo." : null },
+    { via: "whatsapp" as const, label: "Enviar por WhatsApp", blocked: !detail.phone ? "El cliente no dejó teléfono." : detail.phoneUnverified ? "El teléfono llegó por el formulario o el chat y está sin verificar; confírmalo en la ficha del cliente." : !detail.whatsappAllowed ? "El cliente retiró el permiso de WhatsApp." : null },
+    { via: "correo" as const, label: "Enviar por correo", blocked: !detail.email ? "El cliente no dejó correo." : detail.emailUnverified ? "El correo llegó por el formulario o el chat y está sin verificar; confírmalo en la ficha del cliente." : !detail.emailAllowed ? "El cliente retiró el permiso de correo." : null },
   ];
   const hidden = (
     <>
@@ -287,7 +297,7 @@ function Conversation({
 
   return (
     <>
-      <section aria-label={`Conversación con ${detail.contactName}`} className="flex min-w-0 flex-col rounded border border-line bg-surface shadow-[0_2px_2px_rgba(0,0,0,0.05)]">
+      <section aria-label={`Mensaje de ${detail.contactName}`} className="flex min-w-0 flex-col rounded border border-line bg-surface shadow-[0_2px_2px_rgba(0,0,0,0.05)]">
         <header className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-2.5">
           <Link href={backHref} className="inline-flex items-center gap-1 text-sm text-brand-text lg:hidden">
             <Icon name="left" className="size-4" /> Lista
@@ -321,18 +331,18 @@ function Conversation({
                 {c.opportunityId ? (
                   <form action={resolveConversationAction} className="absolute right-0 z-10 mt-1 w-64 rounded border border-line bg-surface p-3 text-sm shadow-lg">
                     {hidden}
-                    <p className="text-slate-700">Sale de Mías y de Sin asignar. Si el cliente vuelve a escribir, se reabre sola.</p>
+                    <p className="text-slate-700">Sale de Míos y de Sin asignar. Si el cliente vuelve a escribir, se reabre solo.</p>
                     <button className="mt-2 rounded bg-brand px-3 py-1.5 font-medium text-brand-contrast hover:bg-brand-strong">Sí, resolver</button>
                   </form>
                 ) : (
                   // Sin oportunidad: antes de cerrar, una pregunta para no perder una venta (AC-284).
                   <div className="absolute right-0 z-10 mt-1 w-72 rounded border border-line bg-surface p-3 text-sm shadow-lg">
                     <p className="font-semibold text-slate-900">¿Era una consulta de viaje?</p>
-                    <p className="mt-1 text-slate-700">Si lo era, crea la oportunidad para seguirla en el embudo. Si no (un proveedor, un cliente con viaje en curso), resuélvela.</p>
+                    <p className="mt-1 text-slate-700">Si lo era, crea el viaje para seguirlo en el embudo. Si no (un proveedor, un cliente con viaje en curso), resuélvelo.</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <form action={createConversationOpportunityAction}>
                         {hidden}
-                        <button className="rounded bg-brand px-3 py-1.5 font-medium text-brand-contrast hover:bg-brand-strong">Sí, crear oportunidad</button>
+                        <button className="rounded bg-brand px-3 py-1.5 font-medium text-brand-contrast hover:bg-brand-strong">Sí, crear viaje</button>
                       </form>
                       <form action={resolveConversationAction}>
                         {hidden}
@@ -358,13 +368,14 @@ function Conversation({
             <button className="rounded border border-slate-300 bg-surface px-3 py-1 font-medium text-brand-text hover:bg-slate-100">Cambiar</button>
           </form>
         )}
+        <Identity detail={detail} canAct={acts.identity} filter={filter} justSeparated={justSeparated} />
         <ol className="flex flex-col gap-3 bg-canvas px-4 py-4" aria-label="Mensajes">
           {thread.map((item) =>
             item.type === "m" ? (
               <li key={item.m.id} className={`max-w-[85%] rounded-lg px-3 py-2 text-sm leading-relaxed ${item.m.direction === "entrante" ? "self-start border border-slate-200 bg-surface" : "self-end bg-brand-soft"}`}>
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-slate-900">{item.m.body}</p>
                 <p className="mt-1 text-xs text-slate-600">
-                  {item.m.direction === "entrante" ? detail.contactName.split(" ")[0] : who(item.m.authorId)} · {fechaHora.format(item.m.createdAt)} · {VIA_LABELS[item.m.via]}
+                  {item.m.direction === "entrante" ? (c.writtenName ?? detail.contactName).split(" ")[0] : who(item.m.authorId)} · {fechaHora.format(item.m.createdAt)} · {VIA_LABELS[item.m.via]}
                   {item.m.direction === "saliente" && item.m.via !== "chat" ? " (enviado desde su app)" : ""}
                 </p>
               </li>
@@ -383,16 +394,17 @@ function Conversation({
             replies={replies}
             values={{ nombre: detail.contactName, asesor: myName, agencia: agencyName }}
             channels={channels}
+            opportunityHref={c.opportunityId ? `/app/oportunidades/${c.opportunityId}?siguiente=1#siguiente-paso` : undefined}
             hint={
               c.status === "resuelta"
-                ? "Esta conversación está resuelta. Si respondes, vuelve a Pendiente, esperando al cliente."
+                ? "Este mensaje está resuelto. Si respondes, vuelve a Pendiente, esperando al cliente."
                 : isChat
                   ? "Tu respuesta aparece en la ventana del chat del cliente, con tu nombre de pila."
                   : "El formulario se responde por WhatsApp o correo: se abre tu app con el texto y aquí queda registrado."
             }
           />
         ) : (
-          <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-600">Tu rol es de solo lectura: puedes ver la conversación, pero no responder.</p>
+          <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-600">Tu rol es de solo lectura: puedes ver el mensaje, pero no responder.</p>
         )}
       </section>
 
@@ -418,13 +430,13 @@ function Conversation({
                         <form action={createConversationOpportunityAction}>
                           {hidden}
                           <button className="inline-flex items-center gap-1 rounded bg-brand px-2.5 py-1 text-xs font-semibold text-brand-contrast hover:bg-brand-strong">
-                            <Icon name="plus" className="size-3.5" /> Crear oportunidad
+                            <Icon name="plus" className="size-3.5" /> Crear viaje
                           </button>
                         </form>
                         {detail.linkableOpportunities.length > 0 && (
                           <form action={linkConversationOpportunityAction} className="flex flex-wrap items-center gap-1.5">
                             {hidden}
-                            <label htmlFor={`vincular-${c.id}`} className="sr-only">Oportunidad para vincular</label>
+                            <label htmlFor={`vincular-${c.id}`} className="sr-only">Viaje para vincular</label>
                             <select id={`vincular-${c.id}`} name="opportunityId" required className="max-w-full rounded border border-slate-300 bg-surface px-2 py-1 text-xs text-slate-900">
                               {detail.linkableOpportunities.map((o) => (
                                 <option key={o.id} value={o.id}>{(o.destination || "Destino sin definir") + " · " + o.stageName}</option>
@@ -446,23 +458,23 @@ function Conversation({
             ))}
           </ol>
         </Card>
-        <Card title="Contacto" icon="users">
+        <Card title="Cliente" icon="users">
           <div className="flex flex-col gap-1.5 text-sm">
             <Link href={`/app/contactos/${c.contactId}`} className="font-semibold text-brand-text hover:underline">{detail.contactName}</Link>
             {detail.opportunity ? (
               <p className="text-slate-700">
-                Oportunidad:{" "}
+                Viaje:{" "}
                 <Link href={`/app/oportunidades/${detail.opportunity.id}`} className="text-brand-text hover:underline">
                   {detail.opportunity.destination || "Destino sin definir"}
                 </Link>{" "}
                 · {detail.opportunity.stageName}
               </p>
             ) : (
-              <p className="text-slate-600">Sin oportunidad vinculada.</p>
+              <p className="text-slate-600">Sin viaje vinculado.</p>
             )}
             {detail.otherConversations.length > 0 && (
               <div className="text-slate-700">
-                Otras conversaciones:
+                Otros mensajes:
                 <ul className="mt-1 flex flex-col gap-0.5">
                   {detail.otherConversations.map((o) => (
                     <li key={o.id}>
@@ -478,5 +490,75 @@ function Conversation({
         </Card>
       </div>
     </>
+  );
+}
+
+/** SPEC-005: aviso "¿Es la misma persona?" con la comparación, o el resultado de separar. */
+function Identity({ detail, canAct, filter, justSeparated }: { detail: Detail; canAct: boolean; filter: InboxFilter; justSeparated: boolean }) {
+  const c = detail.conversation;
+  if (c.identityStatus === "separada" && justSeparated && detail.separatedFrom) {
+    return (
+      <div role="status" className="flex flex-col gap-1 border-b border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+        <p className="font-semibold">Listo: se creó el cliente {detail.contactName}.</p>
+        <p>
+          Pasaron a su nombre este mensaje{detail.opportunity ? `, el viaje ${detail.opportunity.destination ? `a ${detail.opportunity.destination}` : "que creó"} y sus tareas` : ""} y los datos nuevos que dejó.{" "}
+          {detail.separatedFrom.name} conserva sus datos y el resto de su historial.
+        </p>
+        <p className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link href={`/app/contactos/${c.contactId}`} className="font-medium underline">Ver a {detail.contactName}</Link>
+          <Link href={`/app/contactos/${detail.separatedFrom.id}`} className="font-medium underline">Ver a {detail.separatedFrom.name}</Link>
+        </p>
+      </div>
+    );
+  }
+  if (c.identityStatus !== "por_confirmar" || !c.writtenName) return null;
+  const matchPhone = c.matchedBy === "telefono" ? c.writtenPhone : null;
+  const matchEmail = c.matchedBy === "correo" ? c.writtenEmail : null;
+  const mark = (v: string, on: boolean) => (on ? <mark className="rounded bg-amber-200 px-1 font-semibold text-amber-950">{v}</mark> : v);
+  const comparison = (
+    <div className="grid gap-2 sm:grid-cols-2">
+      <div className="rounded border border-amber-200 bg-surface p-3">
+        <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">Lo que escribió</p>
+        <p className="font-semibold text-slate-900">{c.writtenName}</p>
+        {c.writtenPhone && <p>{mark(formatPhone(c.writtenPhone), c.writtenPhone === matchPhone)}</p>}
+        {c.writtenEmail && <p className="[overflow-wrap:anywhere]">{mark(c.writtenEmail, c.writtenEmail === matchEmail)}</p>}
+        <p className="text-xs text-slate-600">{CHANNEL_LABELS[c.channel]} · {fechaHora.format(c.createdAt)}</p>
+      </div>
+      <div className="rounded border border-slate-200 bg-surface p-3">
+        <p className="text-xs font-semibold tracking-wide text-slate-600 uppercase">El cliente que ya existe</p>
+        <Link href={`/app/contactos/${c.contactId}`} className="font-semibold text-brand-text hover:underline">{detail.contactName}</Link>
+        {detail.phones.filter((p) => p.sourceConversationId !== c.id).map((p) => <p key={p.e164}>{mark(formatPhone(p.e164), p.e164 === matchPhone)}</p>)}
+        {detail.emails.filter((e) => e.sourceConversationId !== c.id).map((e) => <p key={e.email} className="[overflow-wrap:anywhere]">{mark(e.email, e.email === matchEmail)}</p>)}
+      </div>
+    </div>
+  );
+  return (
+    <section aria-label="¿Es la misma persona?" className="flex flex-col gap-2 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+      <p className="flex items-start gap-2">
+        <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
+        <span>
+          <b>¿{c.writtenName} es {detail.contactName}?</b> Escribió con {matchPhone ? `el teléfono ${formatPhone(matchPhone)}` : `el correo ${matchEmail}`}, que ya es de {detail.contactName}. Confírmalo. Mientras tanto, la respuesta solo puede ir al teléfono o correo con que escribió {c.writtenName}, si ya estaba confirmado.
+        </span>
+      </p>
+      <div className="hidden lg:block">{comparison}</div>
+      <details className="lg:hidden">
+        <summary className="cursor-pointer font-medium text-amber-900 underline">Ver la comparación</summary>
+        <div className="mt-2">{comparison}</div>
+      </details>
+      {canAct ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <form action={confirmIdentityAction} className="contents">
+            <input type="hidden" name="conversationId" value={c.id} />
+            <input type="hidden" name="f" value={filter} />
+            <button className="w-full rounded bg-brand px-3 py-2 font-medium text-brand-contrast hover:bg-brand-strong sm:w-auto">Sí, es la misma persona</button>
+          </form>
+          <Link href={`/app/bandeja/separar?c=${c.id}&f=${filter}`} className="w-full rounded border border-slate-300 bg-surface px-3 py-2 text-center font-medium text-brand-text hover:bg-slate-50 sm:w-auto">
+            No, es otra persona: crear su cliente
+          </Link>
+        </div>
+      ) : (
+        <p className="text-xs">Solo quien atiende este mensaje o un administrador puede confirmarlo.</p>
+      )}
+    </section>
   );
 }

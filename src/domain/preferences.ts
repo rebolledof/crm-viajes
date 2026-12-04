@@ -5,10 +5,11 @@ export const THEMES = ["light", "dark", "system"] as const;
 export type NavLayout = (typeof NAV_LAYOUTS)[number];
 export type Theme = (typeof THEMES)[number];
 
-export type Preferences = { navLayout: NavLayout; navCollapsed: boolean; theme: Theme };
+/** hideWordGuide: ocultó el recuadro "¿Qué es cada cosa?" de Mi día (SPEC-006, RF-605). */
+export type Preferences = { navLayout: NavLayout; navCollapsed: boolean; theme: Theme; hideWordGuide: boolean };
 
 /** Valores por defecto que eligió Felipe el 2 nov 2026: menú arriba y tema claro. */
-export const DEFAULT_PREFERENCES: Preferences = { navLayout: "top", navCollapsed: false, theme: "light" };
+export const DEFAULT_PREFERENCES: Preferences = { navLayout: "top", navCollapsed: false, theme: "light", hideWordGuide: false };
 
 export const NAV_LAYOUT_LABELS: Record<NavLayout, string> = { top: "Arriba", side: "A la izquierda" };
 export const THEME_LABELS: Record<Theme, string> = { light: "Claro", dark: "Oscuro", system: "Automático" };
@@ -22,11 +23,12 @@ export function isTheme(v: unknown): v is Theme {
 }
 
 /** Lee una fila guardada; cualquier valor desconocido vuelve al de por defecto. */
-export function toPreferences(row: { navLayout?: unknown; navCollapsed?: unknown; theme?: unknown } | null | undefined): Preferences {
+export function toPreferences(row: { navLayout?: unknown; navCollapsed?: unknown; theme?: unknown; hideWordGuide?: unknown } | null | undefined): Preferences {
   return {
     navLayout: isNavLayout(row?.navLayout) ? row.navLayout : DEFAULT_PREFERENCES.navLayout,
     navCollapsed: typeof row?.navCollapsed === "boolean" ? row.navCollapsed : DEFAULT_PREFERENCES.navCollapsed,
     theme: isTheme(row?.theme) ? row.theme : DEFAULT_PREFERENCES.theme,
+    hideWordGuide: typeof row?.hideWordGuide === "boolean" ? row.hideWordGuide : DEFAULT_PREFERENCES.hideWordGuide,
   };
 }
 

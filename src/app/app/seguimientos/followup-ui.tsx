@@ -26,7 +26,7 @@ export function TemplateForm({ action, stages, values = {}, personal, submit }: 
       {personal && <input type="hidden" name="personal" value="true" />}
       <div className="sm:col-span-2">
         <Field label="Nombre">
-          <Input name="templateName" defaultValue={values.name ?? ""} required maxLength={80} placeholder="Propuesta enviada: seguimiento" />
+          <Input name="templateName" defaultValue={values.name ?? ""} required maxLength={80} placeholder="Propuesta enviada: llamar y escribir" />
         </Field>
       </div>
       <Field label="Cuándo se activa">
@@ -87,6 +87,7 @@ export type StepValues = {
   priority?: string;
   message?: string | null;
   locked?: boolean;
+  doneOnReply?: boolean;
 };
 
 export function StepForm({ action, templateId, values = {}, submit }: { action: FormAction; templateId: string; values?: StepValues; submit: string }) {
@@ -134,6 +135,10 @@ export function StepForm({ action, templateId, values = {}, submit }: { action: 
       <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-3">
         <input type="checkbox" name="locked" defaultChecked={values.locked} />
         Paso bloqueado: el asesor solo puede completarlo, aunque la plantilla permita más
+      </label>
+      <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-3">
+        <input type="checkbox" name="doneOnReply" defaultChecked={values.doneOnReply} />
+        Se marca hecha sola cuando alguien responde el mensaje en la Bandeja
       </label>
       <div className="sm:col-span-1">
         <button className={buttonClass}>{submit}</button>

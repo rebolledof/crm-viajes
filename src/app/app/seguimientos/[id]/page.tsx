@@ -26,7 +26,7 @@ export default async function PlantillaPage({ params, searchParams }: { params: 
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader icon="repeat" eyebrow={<Link href="/app/seguimientos" className={linkButtonClass}>Plantillas de seguimiento</Link>} title={t.name}>
+      <PageHeader icon="repeat" eyebrow={<Link href="/app/seguimientos" className={linkButtonClass}>Tareas automáticas</Link>} title={t.name}>
         <div>
           <p className="text-sm text-slate-600">
             {t.trigger === "etapa" ? `Se activa al entrar en ${stageName(t.stageId)}` : TRIGGER_LABELS[t.trigger]}
@@ -63,6 +63,7 @@ export default async function PlantillaPage({ params, searchParams }: { params: 
                 <span className="text-sm text-slate-600">
                   {TASK_KIND_LABELS[s.kind]} · {describeDelay(s.delayAmount, s.delayUnit, s.atTime)}
                   {s.locked && " · bloqueado"}
+                  {s.doneOnReply && " · se marca hecha al responder en la Bandeja"}
                 </span>
               </div>
               {s.message && <p className="rounded bg-slate-50 px-2 py-1 text-sm text-slate-700">{s.message}</p>}

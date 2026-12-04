@@ -24,7 +24,7 @@ export function dayPlan(counts: { overdue: number; today: number; withoutNext: n
     ...messages,
     { key: "vencidas", title: "Atender vencidas", detail: counts.overdue ? `${plural(counts.overdue, "pendiente", "pendientes")}` : "Nada vencido", count: counts.overdue },
     { key: "hoy", title: "Tareas de hoy", detail: counts.today ? `${plural(counts.today, "pendiente", "pendientes")}` : "Nada para hoy", count: counts.today },
-    { key: "sin_paso", title: "Dar siguiente paso", detail: counts.withoutNext ? `${plural(counts.withoutNext, "oportunidad sin plan", "oportunidades sin plan")}` : "Todas tienen plan", count: counts.withoutNext },
+    { key: "sin_paso", title: "Dar siguiente paso", detail: counts.withoutNext ? `${plural(counts.withoutNext, "viaje sin plan", "viajes sin plan")}` : "Todos tienen plan", count: counts.withoutNext },
     { key: "listo", title: "¡Día al día!", detail: "Todo con siguiente paso", count: 0 },
   ];
   const current = steps.findIndex((s) => s.key !== "listo" && s.count > 0);
@@ -75,7 +75,7 @@ export const TASK_ACTION_LABELS: Record<TaskKind, string> = {
   whatsapp: "WhatsApp",
   correo: "Escribir",
   reunion: "Reunión",
-  seguimiento: "Hacer seguimiento",
+  seguimiento: "Retomar",
   recordatorio: "Ver recordatorio",
   tarea: "Hacer tarea",
 };

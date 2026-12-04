@@ -32,7 +32,7 @@ describe("describeAudit", () => {
 
   it("oportunidades, tareas, consentimientos y WhatsApp con nombres y detalles legibles", () => {
     const moved = describeAudit(ev("opportunity.stage_changed", { de: "Negociación", a: "Perdido", motivo: "precio", nota: "Muy caro" }), names);
-    expect(moved.text).toBe("Movió la oportunidad «Laura Gómez · Cartagena» de «Negociación» a «Perdido»");
+    expect(moved.text).toBe("Movió el viaje «Laura Gómez · Cartagena» de «Negociación» a «Perdido»");
     expect(moved.details).toEqual(["Motivo de pérdida: Precio", "Nota: Muy caro"]);
     expect(describeAudit(ev("opportunity.created", { contactId: "c9", stage: "Nuevo", destination: "Lima" }), names).details).toEqual(["Destino: Lima", "Etapa: Nuevo"]);
     expect(describeAudit(ev("task.completed", { result: "Le envié opciones" }), names)).toEqual({ text: "Completó la tarea «Llamar al cliente»", details: ["Resultado: Le envié opciones"] });
@@ -56,7 +56,7 @@ describe("describeAudit", () => {
       text: "Agregó el paso «Llamar» a la plantilla «Bienvenida»",
       details: expect.arrayContaining(["Prioridad: Media"]),
     });
-    expect(text(ev("followup.applied", { template: "t2", tasks: 3 }))).toBe("Se aplicó la plantilla «Cierre» a la oportunidad «Laura Gómez · Cartagena»");
+    expect(text(ev("followup.applied", { template: "t2", tasks: 3 }))).toBe("Se aplicó la plantilla «Cierre» al viaje «Laura Gómez · Cartagena»");
     expect(describeAudit(ev("settings.updated", { weekdayStart: "08:00:00", weekdayEnd: "18:00:00", saturdayStart: null, saturdayEnd: null, allowPersonalTemplates: true }), names).details).toEqual([
       "Lunes a viernes: 08:00 a 18:00",
       "Sábados: sin atención",

@@ -74,10 +74,12 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
   // "la etapa «Nuevo»" o, si ya no existe, "una etapa".
   const ref = (art: string, noun: string, name: string | undefined) => (name ? `${art} ${noun} «${name}»` : `${art === "la" ? "una" : "un"} ${noun}`);
   const stage = ref("la", "etapa", n.stage?.(id));
-  const contact = ref("el", "contacto", n.contact?.(id));
-  const person = n.contact?.(id) ? `«${n.contact(id)}»` : "un contacto";
-  const opp = ref("la", "oportunidad", n.opportunity?.(id));
+  const contact = ref("el", "cliente", n.contact?.(id));
+  const person = n.contact?.(id) ? `«${n.contact(id)}»` : "un cliente";
+  const opp = ref("el", "viaje", n.opportunity?.(id));
   const task = ref("la", "tarea", n.task?.(id));
+  // "a el viaje" → "al viaje"; "de el viaje" → "del viaje".
+  const contract = (prep: "a" | "de", phrase: string) => (phrase.startsWith("el ") ? `${prep === "a" ? "al" : "del"} ${phrase.slice(3)}` : `${prep} ${phrase}`);
   const template = ref("la", "plantilla", n.template?.(id));
 
   switch (e.action) {
@@ -124,7 +126,7 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
     }
     // SPEC-003 · Bandeja.
     case "conversation.assigned":
-      return { text: c.to ? `Asignó una conversación de la bandeja a ${member(c.to)}` : "Devolvió una conversación de la bandeja a Sin asignar", details: [] };
+      return { text: c.to ? `Asignó un mensaje de la Bandeja a ${member(c.to)}` : "Devolvió un mensaje de la Bandeja a Sin asignar", details: [] };
     case "saved_reply.created":
       return { text: `Creó la respuesta guardada /${str(c.shortcut) ?? ""}`, details: [] };
     case "saved_reply.updated":
@@ -151,9 +153,13 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
       return { text: "Cambió el orden de las etapas del embudo", details: [] };
 
     case "contact.created":
-      return { text: `Creó el contacto ${q(str(c.fullName), "nuevo")}`, details: [] };
+      return { text: `Creó el cliente ${q(str(c.fullName), "nuevo")}`, details: [] };
     case "contact.updated":
-      return { text: `Editó ${str(c.fullName) ? `el contacto «${str(c.fullName)}»` : contact}`, details: lines([["Responsable", c.ownerId ? member(c.ownerId) : "sin responsable"]]) };
+      return { text: `Editó ${str(c.fullName) ? `el cliente «${str(c.fullName)}»` : contact}`, details: lines([["Responsable", c.ownerId ? member(c.ownerId) : "sin responsable"]]) };
+    case "contact.identity_confirmed":
+      return { text: `Confirmó que ${q(str(c.name), "quien escribió")} es el mismo cliente`, details: [] };
+    case "contact.separated":
+      return { text: "Separó un mensaje en un cliente nuevo", details: lines([["Mensajes movidos", Array.isArray(c.conversations) ? String(c.conversations.length) : undefined]]) };
     case "consent.recorded": {
       const verb = c.status === "retirado" ? "Retiró" : "Registró";
       const channel = CHANNEL_LABELS[String(c.channel)] ?? String(c.channel ?? "");
@@ -165,12 +171,12 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
 
     case "opportunity.created":
       return {
-        text: `Creó una oportunidad para ${q(c.contactId ? n.contact?.(String(c.contactId)) : undefined, "un contacto")}`,
+        text: `Creó un viaje para ${q(c.contactId ? n.contact?.(String(c.contactId)) : undefined, "un cliente")}`,
         details: lines([["Destino", str(c.destination) ?? "sin destino"], ["Etapa", str(c.stage)]]),
       };
     case "opportunity.updated":
       return {
-        text: `Editó los datos de ${opp}`,
+        text: `Editó los datos ${contract("de", opp)}`,
         details: lines([
           ["Destino", str(c.destination)],
           ["Producto", str(c.product)],
@@ -211,13 +217,13 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
 
     case "followup.applied":
       return {
-        text: `Se aplicó la plantilla ${q(c.template ? n.template?.(String(c.template)) : undefined, "de seguimiento")} a ${opp}`,
+        text: `Se aplicó la plantilla ${q(c.template ? n.template?.(String(c.template)) : undefined, "de tareas automáticas")} ${contract("a", opp)}`,
         details: lines([["Tareas creadas", typeof c.tasks === "number" ? String(c.tasks) : undefined]]),
       };
     case "followup.template_created":
     case "followup.template_updated": {
       const created = e.action === "followup.template_created";
-      const name = q(str(c.name) ?? n.template?.(id), "de seguimiento");
+      const name = q(str(c.name) ?? n.template?.(id), "de tareas automáticas");
       const keys = Object.keys(c);
       if (!created && keys.length === 1 && typeof c.active === "boolean") {
         return { text: `${c.active ? "Activó" : "Desactivó"} la plantilla ${name}`, details: [] };
@@ -241,7 +247,7 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
       return { text: `Borró ${str(c.title) ? `el paso «${str(c.title)}»` : "un paso"} de ${template}`, details: [] };
 
     case "quote.created":
-      return { text: `Creó la cotización N.º ${typeof c.numero === "number" ? formatQuoteNumber(c.numero) : "nueva"}`, details: lines([["Oportunidad", c.oportunidad ? n.opportunity?.(String(c.oportunidad)) : undefined]]) };
+      return { text: `Creó la cotización N.º ${typeof c.numero === "number" ? formatQuoteNumber(c.numero) : "nueva"}`, details: lines([["Viaje", c.oportunidad ? n.opportunity?.(String(c.oportunidad)) : undefined]]) };
     case "quote.version_created":
       return {
         text: `Creó la versión ${typeof c.version === "number" ? c.version : "nueva"} de una cotización`,
@@ -253,7 +259,7 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
         text: `Envió la versión ${typeof c.version === "number" ? c.version : ""} de la cotización N.º ${typeof c.numero === "number" ? formatQuoteNumber(c.numero) : ""}`.replace(/\s+/g, " "),
         details: lines([
           ["Total", c.total != null && isCurrency(String(c.moneda)) ? formatAmount(String(c.total), String(c.moneda) as Currency) : undefined],
-          ["La oportunidad pasó a", str(c.etapa)],
+          ["El viaje pasó a", str(c.etapa)],
         ]),
       };
     case "quote.accepted":
@@ -278,7 +284,7 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
 
     case "settings.updated":
       return {
-        text: "Cambió el horario laboral y las reglas de seguimiento",
+        text: "Cambió el horario laboral y las reglas de las tareas automáticas",
         details: lines([
           ["Lunes a viernes", hhmm(c.weekdayStart) && hhmm(c.weekdayEnd) ? `${hhmm(c.weekdayStart)} a ${hhmm(c.weekdayEnd)}` : undefined],
           ["Sábados", hhmm(c.saturdayStart) && hhmm(c.saturdayEnd) ? `${hhmm(c.saturdayStart)} a ${hhmm(c.saturdayEnd)}` : "sin atención"],

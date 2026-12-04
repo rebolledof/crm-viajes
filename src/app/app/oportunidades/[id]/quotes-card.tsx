@@ -29,7 +29,7 @@ export function QuotesCard({ opportunityId, quotes, canCreate, members }: { oppo
       {quotes.length === 0 ? (
         <div className="flex flex-col items-start gap-3 py-4 text-sm text-slate-700">
           <p>
-            Todavía no hay cotizaciones para esta oportunidad.{" "}
+            Todavía no hay cotizaciones para este viaje.{" "}
             {canCreate ? "Crea una: se llena con el cliente, el destino y las fechas de aquí, y le agregas los servicios con su coste y su precio." : "Un asesor o el administrador puede crearla."}
           </p>
           {create}

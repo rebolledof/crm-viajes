@@ -50,7 +50,7 @@ export function budget(amount: string | null, currency: string | null): string {
 
 const OK_MESSAGES: Record<string, string> = {
   clave: "Contraseña actualizada.",
-  creado: "Contacto creado.",
+  creado: "Cliente creado.",
   guardado: "Cambios guardados.",
   verificado: "Dato confirmado. Ya se puede usar para escribirle al cliente.",
   consentimiento: "Consentimiento registrado.",
@@ -64,15 +64,16 @@ const OK_MESSAGES: Record<string, string> = {
   ajustes: "Ajustes guardados.",
   paso: "Paso agregado.",
   borrado: "Paso borrado.",
-  tomada: "Tomaste la conversación. Ahora está en Mías.",
-  asignada: "Responsable de la conversación cambiado.",
-  resuelta: "Conversación resuelta. Si el cliente vuelve a escribir, se reabre sola.",
-  oportunidad_creada: "Oportunidad creada y vinculada. Ya arrancaron sus tareas de seguimiento.",
-  oportunidad_vinculada: "Conversación vinculada a la oportunidad.",
+  tomada: "Tomaste el mensaje. Ahora está en Míos.",
+  asignada: "Responsable del mensaje cambiado.",
+  resuelta: "Mensaje resuelto. Si el cliente vuelve a escribir, se reabre solo.",
+  oportunidad_creada: "Viaje creado y vinculado. Ya arrancaron sus tareas automáticas.",
+  identidad_confirmada: "Listo: es la misma persona. Su nombre quedó en \"Otros nombres\" del cliente y sus datos quedaron verificados.",
+  oportunidad_vinculada: "Mensaje vinculado al viaje.",
   respuesta_creada: "Respuesta guardada creada. Úsala escribiendo / en la caja de respuesta.",
   respuesta_guardada: "Respuesta guardada actualizada.",
   respuesta_borrada: "Respuesta guardada borrada.",
-  cotizacion_creada: "Cotización creada en borrador con los datos de la oportunidad. Agrega los servicios y sus precios.",
+  cotizacion_creada: "Cotización creada en borrador con los datos del viaje. Agrega los servicios y sus precios.",
   cotizacion_guardada: "Cotización guardada. Sigue en borrador hasta que la envíes.",
   version_creada: "Versión nueva creada como copia. Haz los cambios y guárdala; la anterior no cambia.",
   borrador_abierto: "Esta cotización ya tenía una versión en borrador: la abrimos para que sigas ahí.",
@@ -92,7 +93,7 @@ export function Flash({ sp }: { sp: Record<string, string | undefined> }) {
           <>
             {" "}
             <Link href={`/app/contactos/${encodeURIComponent(sp.existente)}`} className="font-medium underline">
-              Abrir el contacto existente
+              Abrir el cliente existente
             </Link>
           </>
         )}
@@ -311,12 +312,12 @@ export function NewTaskForm({
       </div>
       {!opportunityId && opportunities && opportunities.length > 0 && (
         <div className="sm:col-span-2">
-          <Field label="Oportunidad">
+          <Field label="Viaje">
             <Select name="opportunityId" defaultValue={opportunities[0].id}>
               {opportunities.map((o) => (
                 <option key={o.id} value={o.id}>{o.label}</option>
               ))}
-              <option value="">Ninguna (tarea solo del contacto)</option>
+              <option value="">Ninguno (tarea solo del cliente)</option>
             </Select>
           </Field>
         </div>
@@ -429,9 +430,9 @@ export function TaskItem({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {stageName && <Chip tone="brand" title="Etapa de la oportunidad">Etapa: {stageName}</Chip>}
+          {stageName && <Chip tone="brand" title="Etapa del viaje">Etapa: {stageName}</Chip>}
           {task.templateId && (
-            <Chip tone="violet" title="Creada por una plantilla de seguimiento">
+            <Chip tone="violet" title="Creada por una tarea automática">
               Automática{task.editLevel === "bloqueada" ? " · bloqueada" : ""}
             </Chip>
           )}
@@ -443,7 +444,7 @@ export function TaskItem({
             <span className="text-xs text-amber-800">
               {channels.get(task.contactId)?.phoneUnverified
                 ? "El teléfono llegó por el formulario web y está sin verificar. Confírmalo en su ficha antes de llamar."
-                : "El contacto no tiene teléfono. Agrégalo en su ficha para poder llamar."}
+                : "El cliente no tiene teléfono. Agrégalo en su ficha para poder llamar."}
             </span>
           )}
         </div>
@@ -525,10 +526,16 @@ export function describeActivity(kind: string, data: Record<string, unknown>, me
   const s = (k: string) => (typeof data[k] === "string" ? (data[k] as string) : "");
   switch (kind) {
     case "contacto.creado":
-      return "Contacto creado";
+      return "Cliente creado";
     case "contacto.responsable":
     case "oportunidad.responsable":
       return `Responsable cambiado a ${memberName(members, s("a") || null)}`;
+    case "contacto.identidad_confirmada":
+      return `Confirmó que ${s("nombre")} es este cliente`;
+    case "contacto.separado":
+      return `Separó a ${s("nombre")} en un cliente nuevo, con ${Array.isArray(data.conversaciones) && data.conversaciones.length > 1 ? `${data.conversaciones.length} mensajes` : "su mensaje"}${Array.isArray(data.oportunidades) && data.oportunidades.length ? " y su viaje" : ""}`;
+    case "contacto.separado_de":
+      return `Cliente creado al separarlo de ${s("nombre")}`;
     case "contacto.verificado":
       return `${s("dato") === "telefono" ? "Teléfono" : "Correo"} del formulario web confirmado`;
     case "consentimiento.cambiado":
@@ -536,17 +543,18 @@ export function describeActivity(kind: string, data: Record<string, unknown>, me
     case "whatsapp.abierto":
       return `WhatsApp abierto: “${s("mensaje")}”`;
     case "oportunidad.creada":
-      return `Oportunidad creada${s("destino") ? ` para ${s("destino")}` : ""} en ${s("etapa")}`;
+      return `Viaje creado${s("destino") ? ` para ${s("destino")}` : ""} en ${s("etapa")}`;
     case "oportunidad.etapa":
     case "oportunidad.reabierta": {
       const motivo = s("motivo");
       const extra = isLossReason(motivo) ? ` (motivo: ${LOSS_REASON_LABELS[motivo]}${s("nota") ? `, ${s("nota")}` : ""})` : s("evidencia") ? ` (evidencia: ${s("evidencia")})` : "";
-      const verb = kind === "oportunidad.reabierta" ? "Oportunidad reabierta" : "Etapa cambiada";
+      const verb = kind === "oportunidad.reabierta" ? "Viaje reabierto" : "Etapa cambiada";
       return `${verb}${s("de") || s("a") ? `: ${s("de")} → ${s("a")}` : ""}${extra}${s("razon") ? `. Razón: ${s("razon")}` : ""}`;
     }
     case "tarea.creada":
       return `Tarea creada: ${s("titulo")}`;
     case "tarea.completada":
+      if (data.al_responder === true) return `Tarea completada al responder en la Bandeja: «${s("titulo")}»`;
       return `Tarea completada: ${s("titulo")}. Resultado: ${s("resultado")}`;
     case "tarea.cancelada":
       return `Tarea cancelada: ${s("titulo")}. Motivo: ${s("motivo")}`;
@@ -559,15 +567,15 @@ export function describeActivity(kind: string, data: Record<string, unknown>, me
     case "bandeja.recibido":
       return `Mensaje recibido por ${s("canal") === "formulario" ? "el formulario web" : s("canal") === "chat" ? "el chat web" : s("canal")}`;
     case "bandeja.tomada":
-      return "Tomó la conversación";
+      return "Tomó el mensaje";
     case "bandeja.asignada":
-      return data.a ? `Conversación asignada a ${memberName(members, s("a"))}` : "Conversación devuelta a Sin asignar";
+      return data.a ? `Mensaje asignado a ${memberName(members, s("a"))}` : "Mensaje devuelto a Sin asignar";
     case "bandeja.respuesta":
       return s("via") === "chat" ? "Respondió por el chat web" : `Respondió por ${s("via") === "correo" ? "correo" : "WhatsApp"} desde la bandeja`;
     case "bandeja.oportunidad":
-      return data.creada ? "Creó la oportunidad desde la conversación" : "Vinculó la conversación a una oportunidad";
+      return data.creada ? "Creó el viaje desde el mensaje" : "Vinculó el mensaje a un viaje";
     case "bandeja.resuelta":
-      return "Conversación resuelta";
+      return "Mensaje resuelto";
     case "cotizacion.creada":
       return `Cotización N.º ${String(data.numero ?? "").padStart(4, "0")} creada en borrador`;
     case "correo.abierto":

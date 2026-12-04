@@ -17,7 +17,7 @@ export default async function NuevaPlantillaPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader icon="repeat" title={personal ? "Nueva plantilla personal" : "Nueva plantilla"}>
-        <p className="text-sm text-slate-600">Después de crearla agregas los pasos.{personal && " Solo se aplica a las oportunidades de las que eres responsable."}</p>
+        <p className="text-sm text-slate-600">Después de crearla agregas los pasos.{personal && " Solo se aplica a los viajes de los que eres responsable."}</p>
       </PageHeader>
       <TemplateForm action={createTemplateAction} stages={stages} personal={personal} submit="Crear plantilla" />
     </div>

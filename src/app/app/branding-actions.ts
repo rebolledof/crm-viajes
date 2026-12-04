@@ -64,6 +64,8 @@ export async function setPreferenceAction(fd: FormData) {
   if (layout !== null) input.navLayout = layout.toString();
   if (collapsed !== null) input.navCollapsed = collapsed.toString() === "true";
   if (theme !== null) input.theme = theme.toString();
+  const wordGuide = fd.get("hideWordGuide");
+  if (wordGuide !== null) input.hideWordGuide = wordGuide.toString() === "true";
   try {
     await withUser(getDb(), user, (tx) => setPreferences(tx, user.id, input));
   } catch (err) {

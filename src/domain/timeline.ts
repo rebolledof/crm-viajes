@@ -1,0 +1,47 @@
+// SPEC-006 parte C (alcance 13, RF-607): la línea de tiempo del cliente. Reglas puras: qué
+// etiqueta lleva cada cosa, a dónde lleva y cómo se ordena.
+
+export type TimelineTag = "cliente" | "viaje" | "mensaje" | "tarea" | "cotizacion";
+export const TIMELINE_TAG_LABELS: Record<TimelineTag, string> = { cliente: "Cliente", viaje: "Viaje", mensaje: "Mensaje", tarea: "Tarea", cotizacion: "Cotización" };
+
+export type TimelineEntry =
+  | { source: "actividad"; key: string; at: Date; actorId: string | null; tag: TimelineTag; href: string | null; kind: string; data: Record<string, unknown> }
+  | { source: "mensaje"; key: string; at: Date; actorId: string | null; tag: "mensaje"; href: string; direction: "entrante" | "saliente"; via: string; preview: string; writtenName: string | null; conversationId: string }
+  | {
+      source: "cotizacion";
+      key: string;
+      at: Date;
+      actorId: string | null;
+      tag: "cotizacion";
+      href: string;
+      event: "enviada" | "aceptada" | "rechazada";
+      number: number;
+      version: number;
+      saleTotal: string | null;
+      saleCurrency: string;
+    };
+
+/** Las actividades que ya se ven como mensaje no se repiten. */
+export const TIMELINE_SKIPPED_KINDS = new Set(["bandeja.recibido", "bandeja.respuesta"]);
+
+export function activityTag(kind: string): TimelineTag {
+  if (kind.startsWith("tarea.") || kind.startsWith("seguimiento.")) return "tarea";
+  if (kind.startsWith("cotizacion.")) return "cotizacion";
+  if (kind.startsWith("oportunidad.") || kind === "bandeja.oportunidad") return "viaje";
+  if (kind.startsWith("bandeja.")) return "mensaje";
+  return "cliente";
+}
+
+/** A dónde lleva una actividad para verla completa. */
+export function activityHref(kind: string, data: Record<string, unknown>, opportunityId: string | null): string | null {
+  const conv = typeof data.conversacion === "string" ? data.conversacion : null;
+  if (kind.startsWith("bandeja.") && conv) return `/app/bandeja?f=todas&c=${conv}`;
+  if (opportunityId) return `/app/oportunidades/${opportunityId}`;
+  return null;
+}
+
+/** Lo más reciente arriba; con la misma hora, un orden estable. */
+export function mergeTimeline(lists: TimelineEntry[][], limit: number): { entries: TimelineEntry[]; hasMore: boolean } {
+  const all = lists.flat().sort((a, b) => b.at.getTime() - a.at.getTime() || a.key.localeCompare(b.key));
+  return { entries: all.slice(0, limit), hasMore: all.length > limit };
+}

@@ -38,7 +38,7 @@ export default async function CanalesPage({ searchParams }: { searchParams: Sear
         <Card title="1. Formulario web" icon="form">
           <div className="flex flex-col gap-3">
             <p className="text-sm text-slate-700">
-              Cada envío crea el contacto (o usa el que ya existe con ese teléfono o correo), una oportunidad en la primera etapa del embudo con sus tareas de seguimiento, y una conversación en la bandeja.
+              Cada envío crea el cliente (o usa el que ya existe con ese teléfono o correo), un viaje en la primera etapa del embudo con sus tareas automáticas, y un mensaje en la bandeja.
             </p>
             <ActiveCheckbox saved={s.form?.active ?? false} />
             {formUrl && (
@@ -56,7 +56,7 @@ export default async function CanalesPage({ searchParams }: { searchParams: Sear
         <Card title="2. Chat web" icon="message">
           <div className="flex flex-col gap-3">
             <p className="text-sm text-slate-700">
-              Una burbuja en la web de la agencia. El visitante deja su nombre y su teléfono o correo, y conversa con el equipo; lo que respondes en la bandeja le aparece en la misma ventana. El chat no crea oportunidad: la creas tú desde la conversación si es una consulta de viaje.
+              Una burbuja en la web de la agencia. El visitante deja su nombre y su teléfono o correo, y conversa con el equipo; lo que respondes en la bandeja le aparece en la misma ventana. El chat no crea viaje: lo creas tú desde el mensaje si es una consulta de viaje.
             </p>
             <ActiveCheckbox saved={s.chat?.active ?? false} name="chatActive" label="Recibir mensajes por el chat" />
             {!s.chat?.active && <p className="text-sm text-slate-600">El chat está apagado: la burbuja avisa que no está recibiendo mensajes. Pruébalo primero y enciéndelo cuando estés listo.</p>}
@@ -86,7 +86,7 @@ export default async function CanalesPage({ searchParams }: { searchParams: Sear
               <Input name="maxMinutes" type="number" min={5} max={1440} step={1} required defaultValue={s.maxMinutes} className="max-w-32" />
             </Field>
             <p className="text-sm text-slate-600">
-              Si un cliente espera más que esto, su conversación sale en rojo como <b>sin responder</b> y tú ves la alerta. El reloj solo corre dentro del horario de la agencia (<Link href="/app/seguimientos" className={linkButtonClass}>Seguimientos › Horario</Link>). Aplica a los mensajes que lleguen desde ahora.
+              Si un cliente espera más que esto, su mensaje sale en rojo como <b>sin responder</b> y tú ves la alerta. El reloj solo corre dentro del horario de la agencia (<Link href="/app/seguimientos" className={linkButtonClass}>Tareas automáticas › Horario</Link>). Aplica a los mensajes que lleguen desde ahora.
             </p>
           </div>
         </Card>

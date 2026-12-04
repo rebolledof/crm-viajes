@@ -155,11 +155,11 @@ describe("marca de la agencia (RF-240 a RF-242, RF-248)", () => {
 describe("preferencias personales (RF-243, RF-244)", () => {
   it("un usuario nuevo tiene menú arriba y tema claro; lo que elige se guarda en la base (AC-244)", async () => {
     const A = await newAgency("Pref");
-    expect(await as(t.db, A.asesor, (tx) => getPreferences(tx, A.asesor.id))).toEqual({ navLayout: "top", navCollapsed: false, theme: "light" });
+    expect(await as(t.db, A.asesor, (tx) => getPreferences(tx, A.asesor.id))).toEqual({ navLayout: "top", navCollapsed: false, theme: "light", hideWordGuide: false });
     await as(t.db, A.asesor, (tx) => setPreferences(tx, A.asesor.id, { navLayout: "side", theme: "dark" }));
     await as(t.db, A.asesor, (tx) => setPreferences(tx, A.asesor.id, { navCollapsed: true }));
     // Otra "sesión" (otro navegador) lee lo mismo porque vive en la base.
-    expect(await as(t.db, A.asesor, (tx) => getPreferences(tx, A.asesor.id))).toEqual({ navLayout: "side", navCollapsed: true, theme: "dark" });
+    expect(await as(t.db, A.asesor, (tx) => getPreferences(tx, A.asesor.id))).toEqual({ navLayout: "side", navCollapsed: true, theme: "dark", hideWordGuide: false });
   });
 
   it("rechaza valores desconocidos", async () => {

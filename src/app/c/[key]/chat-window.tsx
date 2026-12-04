@@ -35,8 +35,8 @@ function writeToken(chatKey: string, token: string | null) {
 
 const noSubscribe = () => () => {};
 
-const EXPIRED_NOTICE = "Tu conversación anterior ya no está disponible. Escríbenos de nuevo y un asesor te responde aquí.";
-const EXPIRED_DRAFT_NOTICE = "Tu conversación anterior ya no está disponible, así que empezamos una nueva. Tu mensaje sigue abajo: completa tus datos y pulsa Enviar.";
+const EXPIRED_NOTICE = "Tu chat anterior ya no está disponible. Escríbenos de nuevo y un asesor te responde aquí.";
+const EXPIRED_DRAFT_NOTICE = "Tu chat anterior ya no está disponible, así que empezamos uno nuevo. Tu mensaje sigue abajo: completa tus datos y pulsa Enviar.";
 
 /** Pide a la web de la agencia que cierre la burbuja (si estamos dentro de su marco). */
 function closeBubble() {
@@ -191,7 +191,7 @@ export function ChatWindow({
                   <input name="hp_contacto" tabIndex={-1} autoComplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
                 </label>
               </div>
-              <p className="text-sm text-slate-700">Hola 👋 Escríbenos y te respondemos aquí. Déjanos un teléfono o un correo por si se corta la conversación. Los campos con * son obligatorios.</p>
+              <p className="text-sm text-slate-700">Hola 👋 Escríbenos y te respondemos aquí. Déjanos un teléfono o un correo por si se corta el chat. Los campos con * son obligatorios.</p>
               <Field label="Nombre">
                 <Input name="name" required maxLength={160} autoComplete="name" />
               </Field>

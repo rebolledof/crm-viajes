@@ -11,6 +11,7 @@ import {
   contactPhones,
   contacts,
   conversations,
+  followupSteps,
   inboundChannels,
   memberships,
   messages,
@@ -20,7 +21,7 @@ import {
   tasks,
 } from "@/db/schema";
 import { mailtoLink } from "@/domain/followups";
-import { MAX_MESSAGE, normalizeShortcut, type InboxFilter } from "@/domain/inbox";
+import { MAX_MESSAGE, displayName, doneOnReplyResult, normalizeShortcut, type InboxFilter } from "@/domain/inbox";
 import { whatsappLink } from "@/domain/whatsapp";
 import { recordAudit, requirePermission } from "./agencies";
 import { createOpportunity } from "./opportunities";
@@ -43,6 +44,9 @@ export type InboxRow = {
   contactId: string;
   contactName: string;
   preview: string | null;
+  /** SPEC-005: nombre que escribió la persona y si hay que confirmar quién escribió. */
+  writtenName: string | null;
+  identityStatus: "por_confirmar" | "confirmada" | "separada" | null;
 };
 
 export async function listConversations(
@@ -83,6 +87,8 @@ export async function listConversations(
       updatedAt: conversations.updatedAt,
       contactId: contacts.id,
       contactName: contacts.fullName,
+      writtenName: conversations.writtenName,
+      identityStatus: conversations.identityStatus,
       preview: sql<string | null>`(select left(m.body, 140) from public.messages m where m.conversation_id = ${conversations.id} order by m.created_at desc limit 1)`,
     })
     .from(conversations)
@@ -144,8 +150,8 @@ export async function getConversation(tx: Tx, userId: string, agencyId: string, 
       .from(activities)
       .where(and(eq(activities.contactId, c.contactId), sql`${activities.data} ->> 'conversacion' = ${id}`, sql`${activities.kind} like 'bandeja.%'`))
       .orderBy(asc(activities.createdAt)),
-    tx.select({ e164: contactPhones.e164, unverified: contactPhones.unverified }).from(contactPhones).where(eq(contactPhones.contactId, c.contactId)).orderBy(contactPhones.unverified, desc(contactPhones.isPreferred), asc(contactPhones.createdAt)),
-    tx.select({ email: contactEmails.email, unverified: contactEmails.unverified }).from(contactEmails).where(eq(contactEmails.contactId, c.contactId)).orderBy(contactEmails.unverified, desc(contactEmails.isPreferred), asc(contactEmails.createdAt)),
+    tx.select({ e164: contactPhones.e164, unverified: contactPhones.unverified, sourceConversationId: contactPhones.sourceConversationId }).from(contactPhones).where(eq(contactPhones.contactId, c.contactId)).orderBy(contactPhones.unverified, desc(contactPhones.isPreferred), asc(contactPhones.createdAt)),
+    tx.select({ email: contactEmails.email, unverified: contactEmails.unverified, sourceConversationId: contactEmails.sourceConversationId }).from(contactEmails).where(eq(contactEmails.contactId, c.contactId)).orderBy(contactEmails.unverified, desc(contactEmails.isPreferred), asc(contactEmails.createdAt)),
     currentConsents(tx, c.contactId),
     c.opportunityId
       ? tx
@@ -175,13 +181,21 @@ export async function getConversation(tx: Tx, userId: string, agencyId: string, 
         .where(and(eq(opportunities.contactId, c.contactId), eq(opportunities.agencyId, agencyId), eq(pipelineStages.kind, "abierta")))
         .orderBy(desc(opportunities.updatedAt))
         .limit(20);
+  // SPEC-005: el contacto del que se separó, para el aviso verde de después.
+  const separatedFrom = c.separatedFrom
+    ? ((await tx.select({ id: contacts.id, name: contacts.fullName }).from(contacts).where(and(eq(contacts.id, c.separatedFrom), eq(contacts.agencyId, agencyId))))[0] ?? null)
+    : null;
   return {
     conversation: c,
+    separatedFrom,
     linkableOpportunities: linkable,
     contactName: conv.contactName,
     agencyName: conv.agencyName,
     messages: msgs,
     events,
+    /** Todos los datos del contacto, para comparar con lo que escribió la persona (SPEC-005). */
+    phones,
+    emails,
     phone: phones[0]?.e164 ?? null,
     email: emails[0]?.email ?? null,
     // Lo primero es lo verificado; si lo único que hay está sin verificar, se muestra marcado (D-14).
@@ -193,6 +207,31 @@ export async function getConversation(tx: Tx, userId: string, agencyId: string, 
     openTasks: openTasks[0]?.n ?? 0,
     otherConversations: otherConvs,
   };
+}
+
+/**
+ * Mientras no se confirme quién escribió (SPEC-005, H-1 de la prueba independiente), la respuesta
+ * va solo al teléfono o correo con que escribió esa persona, y solo si ya estaba confirmado en el
+ * cliente (D-14): nunca a otro dato del cliente ni a uno sin verificar.
+ */
+async function pendingReplyPhone(tx: Tx, c: { contactId: string; writtenPhone: string | null }): Promise<string> {
+  if (!c.writtenPhone) throw new AppError("identity_reply_blocked");
+  const [row] = await tx
+    .select({ e164: contactPhones.e164 })
+    .from(contactPhones)
+    .where(and(eq(contactPhones.contactId, c.contactId), eq(contactPhones.e164, c.writtenPhone), eq(contactPhones.unverified, false)));
+  if (!row) throw new AppError("phone_unverified");
+  return row.e164;
+}
+
+async function pendingReplyEmail(tx: Tx, c: { contactId: string; writtenEmail: string | null }): Promise<string> {
+  if (!c.writtenEmail) throw new AppError("identity_reply_blocked");
+  const [row] = await tx
+    .select({ email: contactEmails.email })
+    .from(contactEmails)
+    .where(and(eq(contactEmails.contactId, c.contactId), eq(contactEmails.email, c.writtenEmail), eq(contactEmails.unverified, false)));
+  if (!row) throw new AppError("email_unverified");
+  return row.email;
 }
 
 async function loadForUpdate(tx: Tx, agencyId: string, id: string) {
@@ -261,13 +300,21 @@ export async function resolveConversation(tx: Tx, userId: string, agencyId: stri
 
 export type ReplyVia = "whatsapp" | "correo" | "chat";
 
+export type ReplyResult = {
+  link: string | null;
+  /** Tareas que se marcaron hechas solas al responder (SPEC-006 parte A). */
+  doneTasks: string[];
+  /** El viaje sigue abierto y se quedó sin tareas: hay que programar el siguiente paso. */
+  needsNextStep: boolean;
+};
+
 /**
  * Responder (RF-266). El formulario se responde por WhatsApp o por correo desde el programa del
  * asesor: el CRM registra la respuesta y devuelve el enlace que abre la app con el texto. El chat
  * se responde en el chat (RF-274): el mensaje aparece en la ventana del visitante y no hay enlace.
  * Si la conversación no tenía responsable, quien responde la toma.
  */
-export async function replyConversation(tx: Tx, userId: string, agencyId: string, id: string, input: { body: string; via: ReplyVia }): Promise<{ link: string | null }> {
+export async function replyConversation(tx: Tx, userId: string, agencyId: string, id: string, input: { body: string; via: ReplyVia }): Promise<ReplyResult> {
   await requirePermission(tx, userId, agencyId, "crm.write");
   const body = input.body.trim();
   if (!body || body.length > MAX_MESSAGE) throw fieldError("invalid_input", "body");
@@ -280,11 +327,11 @@ export async function replyConversation(tx: Tx, userId: string, agencyId: string
   if (input.via === "chat") {
     // Responde a quien escribió en la ventana del chat: no depende del teléfono ni del correo.
   } else if (input.via === "whatsapp") {
-    const phone = await sendablePhone(tx, agencyId, c.contactId);
+    const phone = c.identityStatus === "por_confirmar" ? await pendingReplyPhone(tx, c) : await sendablePhone(tx, agencyId, c.contactId);
     if (withdrawn("whatsapp")) throw new AppError("whatsapp_blocked");
     link = whatsappLink(phone, body);
   } else {
-    const email = await sendableEmail(tx, agencyId, c.contactId);
+    const email = c.identityStatus === "por_confirmar" ? await pendingReplyEmail(tx, c) : await sendableEmail(tx, agencyId, c.contactId);
     if (withdrawn("correo")) throw new AppError("email_blocked");
     const [agency] = await tx.select({ name: agencies.name }).from(agencies).where(eq(agencies.id, agencyId));
     link = mailtoLink(email, c.subject ? `Re: ${c.subject}` : `Tu consulta con ${agency?.name ?? "la agencia"}`, body);
@@ -299,7 +346,49 @@ export async function replyConversation(tx: Tx, userId: string, agencyId: string
     rethrowBusiness(err);
   }
   await logActivity(tx, { agencyId, contactId: c.contactId, opportunityId: c.opportunityId, actorId: userId, kind: "bandeja.respuesta", data: { conversacion: id, via: input.via } });
-  return { link };
+  if (!c.opportunityId) return { link, doneTasks: [], needsNextStep: false };
+  const doneTasks = await completeOnReply(tx, userId, agencyId, c.opportunityId, input.via);
+  let needsNextStep = false;
+  if (doneTasks.length) {
+    const [state] = await tx
+      .select({
+        open: sql<boolean>`${pipelineStages.kind} = 'abierta'`,
+        tasksLeft: sql<number>`(select count(*)::int from ${tasks} t where t.opportunity_id = ${c.opportunityId} and t.status = 'abierta')`,
+      })
+      .from(opportunities)
+      .innerJoin(pipelineStages, eq(pipelineStages.id, opportunities.stageId))
+      .where(eq(opportunities.id, c.opportunityId));
+    needsNextStep = !!state?.open && state.tasksLeft === 0;
+  }
+  return { link, doneTasks, needsNextStep };
+}
+
+/**
+ * SPEC-006 parte A (RF-600, RF-601): al responder, las tareas abiertas de la oportunidad de la
+ * conversación que salieron de un paso "se marca hecha sola" quedan hechas. Solo esas: no toca
+ * tareas manuales, de otros pasos ni de otras oportunidades.
+ */
+async function completeOnReply(tx: Tx, userId: string, agencyId: string, opportunityId: string, via: ReplyVia): Promise<string[]> {
+  const [me] = await tx.select({ email: memberships.email }).from(memberships).where(and(eq(memberships.agencyId, agencyId), eq(memberships.userId, userId)));
+  const result = doneOnReplyResult(displayName(me?.email ?? ""), via);
+  const done = await tx
+    .update(tasks)
+    .set({ status: "completada", result, completedAt: new Date() })
+    .where(
+      and(
+        eq(tasks.agencyId, agencyId),
+        eq(tasks.opportunityId, opportunityId),
+        eq(tasks.status, "abierta"),
+        inArray(tasks.stepId, tx.select({ id: followupSteps.id }).from(followupSteps).where(and(eq(followupSteps.agencyId, agencyId), eq(followupSteps.doneOnReply, true)))),
+      ),
+    )
+    .returning({ id: tasks.id, contactId: tasks.contactId, title: tasks.title })
+    .catch(rethrowBusiness);
+  for (const t of done) {
+    await logActivity(tx, { agencyId, contactId: t.contactId, opportunityId, actorId: userId, kind: "tarea.completada", data: { titulo: t.title, resultado: result, al_responder: true } });
+    await recordAudit(tx, { agencyId, actorId: userId, action: "task.completed", objectType: "task", objectId: t.id, changes: { result, auto: "bandeja.respuesta" } });
+  }
+  return done.map((t) => t.title);
 }
 
 // ---------------------------------------------------------------------------------------------

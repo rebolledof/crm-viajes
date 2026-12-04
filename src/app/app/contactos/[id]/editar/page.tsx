@@ -21,7 +21,7 @@ export default async function EditarContactoPage({ params, searchParams }: { par
   const c = detail.contact;
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader icon="users" eyebrow={<Link href={`/app/contactos/${c.id}`} className={linkButtonClass}>{c.fullName}</Link>} title="Editar contacto" />
+      <PageHeader icon="users" eyebrow={<Link href={`/app/contactos/${c.id}`} className={linkButtonClass}>{c.fullName}</Link>} title="Editar cliente" />
       <Flash sp={sp} />
       <ContactForm
         action={updateContactAction}

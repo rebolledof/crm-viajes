@@ -22,8 +22,8 @@ export default async function ContactosPage({ searchParams }: { searchParams: Se
   const canWrite = can(active.role, "crm.write");
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader icon="users" title="Contactos" actions={canWrite && <Link href="/app/contactos/nuevo" className={buttonClass}><Icon name="plus" className="size-4" />Nuevo contacto</Link>}>
-        <p className="text-sm text-slate-600">Cada contacto muestra su siguiente paso. Los que dicen «Sin siguiente paso» necesitan una tarea.</p>
+      <PageHeader icon="users" title="Clientes" actions={canWrite && <Link href="/app/contactos/nuevo" className={buttonClass}><Icon name="plus" className="size-4" />Nuevo cliente</Link>}>
+        <p className="text-sm text-slate-600">Cada cliente muestra su siguiente paso. Los que dicen «Sin siguiente paso» necesitan una tarea.</p>
       </PageHeader>
       <Flash sp={sp} />
       <form className="flex flex-wrap gap-2" role="search">
@@ -33,7 +33,7 @@ export default async function ContactosPage({ searchParams }: { searchParams: Se
         {q && <Link href="/app/contactos" className={`${linkButtonClass} self-center`}>Limpiar</Link>}
       </form>
       {rows.length === 0 ? (
-        <Notice>{q ? `No hay contactos que coincidan con «${q}». Revisa la escritura o busca por teléfono o correo.` : canWrite ? "Todavía no hay contactos. Crea el primero con «Nuevo contacto»." : "Todavía no hay contactos."}</Notice>
+        <Notice>{q ? `No hay clientes que coincidan con «${q}». Revisa la escritura o busca por teléfono o correo.` : canWrite ? "Todavía no hay clientes. Crea el primero con «Nuevo cliente»." : "Todavía no hay clientes."}</Notice>
       ) : (
         <>
           <ul className="flex flex-col gap-2 md:hidden">
@@ -69,7 +69,7 @@ export default async function ContactosPage({ searchParams }: { searchParams: Se
                       {c.email && <div className="text-xs text-slate-500">{c.email}</div>}
                       {c.tags.length > 0 && <div className="text-xs text-slate-500">{c.tags.join(", ")}</div>}
                     </td>
-                    <td className="px-3 py-2">{c.stageName ? <Chip tone="brand">{c.stageName}</Chip> : <span className="text-slate-500">{c.openOpportunities ? "" : "Sin oportunidad"}</span>}</td>
+                    <td className="px-3 py-2">{c.stageName ? <Chip tone="brand">{c.stageName}</Chip> : <span className="text-slate-500">{c.openOpportunities ? "" : "Sin viaje"}</span>}</td>
                     <td className="px-3 py-2">
                       {c.nextTask && <div className="mb-1 text-slate-800">{c.nextTask.title}</div>}
                       <NextStep next={c.nextTask} open={c.openOpportunities} now={now} />

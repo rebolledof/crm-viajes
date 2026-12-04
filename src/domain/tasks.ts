@@ -4,7 +4,7 @@ export type TaskKind = (typeof TASK_KINDS)[number];
 export const TASK_KIND_LABELS: Record<TaskKind, string> = {
   llamada: "Llamada",
   whatsapp: "WhatsApp",
-  seguimiento: "Seguimiento",
+  seguimiento: "Retomar",
   recordatorio: "Recordatorio",
   correo: "Correo",
   reunion: "Reunión",

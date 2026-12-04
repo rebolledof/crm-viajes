@@ -88,6 +88,10 @@ export async function setPreferences(tx: Tx, userId: string, input: Partial<Reco
     if (!isTheme(input.theme)) throw new AppError("invalid_input");
     next.theme = input.theme;
   }
+  if (input.hideWordGuide !== undefined) {
+    if (typeof input.hideWordGuide !== "boolean") throw new AppError("invalid_input");
+    next.hideWordGuide = input.hideWordGuide;
+  }
   const values = { ...next, updatedAt: new Date() };
   await tx.insert(userPreferences).values({ userId, ...values }).onConflictDoUpdate({ target: userPreferences.userId, set: values });
   return next;
