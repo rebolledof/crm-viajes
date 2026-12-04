@@ -21,19 +21,20 @@ import {
   tasks,
 } from "@/db/schema";
 import { mailtoLink } from "@/domain/followups";
-import { MAX_MESSAGE, displayName, doneOnReplyResult, normalizeShortcut, type InboxFilter } from "@/domain/inbox";
+import { MAX_MESSAGE, displayName, doneOnReplyResult, normalizeShortcut, type InboundKind, type InboxFilter } from "@/domain/inbox";
 import { whatsappLink } from "@/domain/whatsapp";
 import { recordAudit, requirePermission } from "./agencies";
 import { createOpportunity } from "./opportunities";
 import { currentConsents, logActivity, sendableEmail, sendablePhone } from "./contacts";
 import { AppError, fieldError, pgError, requireIds, rethrowBusiness } from "./errors";
+import { sendWhatsApp } from "./whatsapp";
 
 /** Condición "sin responder": abierta y con el plazo vencido (RF-265). */
 const overdue = (now: Date) => and(eq(conversations.status, "abierta"), lt(conversations.replyDueAt, now));
 
 export type InboxRow = {
   id: string;
-  channel: "formulario" | "chat" | "correo";
+  channel: InboundKind;
   status: "abierta" | "pendiente" | "resuelta";
   assigneeId: string | null;
   opportunityId: string | null;
@@ -314,18 +315,31 @@ export type ReplyResult = {
  * se responde en el chat (RF-274): el mensaje aparece en la ventana del visitante y no hay enlace.
  * Si la conversación no tenía responsable, quien responde la toma.
  */
-export async function replyConversation(tx: Tx, userId: string, agencyId: string, id: string, input: { body: string; via: ReplyVia }): Promise<ReplyResult> {
+export async function replyConversation(
+  tx: Tx,
+  userId: string,
+  agencyId: string,
+  id: string,
+  input: { body: string; via: ReplyVia; template?: { id: string; params: string[] } },
+): Promise<ReplyResult> {
   await requirePermission(tx, userId, agencyId, "crm.write");
   const body = input.body.trim();
-  if (!body || body.length > MAX_MESSAGE) throw fieldError("invalid_input", "body");
+  if (!input.template && (!body || body.length > MAX_MESSAGE)) throw fieldError("invalid_input", "body");
   if (input.via !== "whatsapp" && input.via !== "correo" && input.via !== "chat") throw new AppError("invalid_input");
   const c = await loadForUpdate(tx, agencyId, id);
   if (input.via === "chat" && c.channel !== "chat") throw new AppError("invalid_input");
+  // SPEC-007: una conversación de WhatsApp se responde por WhatsApp, directo desde el CRM, a quien
+  // escribió (no a otro dato del cliente). Las plantillas solo existen ahí.
+  const direct = c.channel === "whatsapp";
+  if (direct && input.via !== "whatsapp") throw new AppError("invalid_input");
+  if (input.template && !direct) throw new AppError("invalid_input");
   const consents = await currentConsents(tx, c.contactId);
   const withdrawn = (ch: string) => consents.some((x) => x.channel === ch && x.purpose === "servicio" && x.status === "retirado");
   let link: string | null = null;
   if (input.via === "chat") {
     // Responde a quien escribió en la ventana del chat: no depende del teléfono ni del correo.
+  } else if (input.via === "whatsapp" && direct) {
+    if (withdrawn("whatsapp")) throw new AppError("whatsapp_blocked");
   } else if (input.via === "whatsapp") {
     const phone = c.identityStatus === "por_confirmar" ? await pendingReplyPhone(tx, c) : await sendablePhone(tx, agencyId, c.contactId);
     if (withdrawn("whatsapp")) throw new AppError("whatsapp_blocked");
@@ -337,7 +351,11 @@ export async function replyConversation(tx: Tx, userId: string, agencyId: string
     link = mailtoLink(email, c.subject ? `Re: ${c.subject}` : `Tu consulta con ${agency?.name ?? "la agencia"}`, body);
   }
   try {
-    await tx.insert(messages).values({ agencyId, conversationId: id, direction: "saliente", via: input.via, body, authorId: userId });
+    if (direct) {
+      await sendWhatsApp(tx, userId, agencyId, c, input.template ? { templateId: input.template.id, params: input.template.params } : { body });
+    } else {
+      await tx.insert(messages).values({ agencyId, conversationId: id, direction: "saliente", via: input.via, body, authorId: userId });
+    }
     if (!c.assigneeId) {
       await tx.update(conversations).set({ assigneeId: userId }).where(eq(conversations.id, id));
       await carryOwnership(tx, c, userId);
@@ -400,7 +418,7 @@ export async function createConversationOpportunity(tx: Tx, userId: string, agen
   const c = await loadForUpdate(tx, agencyId, id);
   if (c.opportunityId) throw new AppError("conversation_has_opportunity");
   const ownerId = c.assigneeId ?? userId;
-  const source = c.channel === "chat" ? "Chat web" : c.channel === "correo" ? "Correo" : "Formulario web";
+  const source = c.channel === "chat" ? "Chat web" : c.channel === "correo" ? "Correo" : c.channel === "whatsapp" ? "WhatsApp" : "Formulario web";
   const oppId = await createOpportunity(tx, userId, agencyId, { contactId: c.contactId, ownerId, source });
   try {
     await tx.update(conversations).set({ opportunityId: oppId, ...(c.assigneeId ? {} : { assigneeId: userId }) }).where(eq(conversations.id, id));

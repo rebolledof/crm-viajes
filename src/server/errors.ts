@@ -55,6 +55,16 @@ export const ERROR_MESSAGES = {
   pdf_failed: "No pudimos generar el PDF de la cotización. No se guardó ningún cambio: inténtalo de nuevo y, si se repite, avísanos.",
   identity_not_owner: "Solo quien atiende este mensaje o un administrador puede hacerlo.",
   identity_not_pending: "Alguien ya confirmó o separó este mensaje. Recarga la página para ver cómo quedó.",
+  whatsapp_window_closed: "Pasaron 24 horas desde el último mensaje del cliente. Usa una plantilla aprobada.",
+  template_not_approved: "Esa plantilla no está aprobada. Elige una aprobada en la lista.",
+  template_params: "Llena todos los campos de la plantilla, cada uno en una sola línea.",
+  template_name_taken: "Ya existe una plantilla con ese nombre. Usa otro.",
+  template_body: "Revisa el texto: los campos van como {{1}}, {{2}}… seguidos y sin saltar números (máximo 10).",
+  simulator_off: "El simulador de WhatsApp está apagado. El administrador lo enciende en Configuración › Canales.",
+  sim_phone_taken: "Ese teléfono es de un cliente real de la agencia. En el simulador usa un número inventado, por ejemplo 300 555 0123.",
+  file_too_big: "El archivo pesa más de 2,5 MB. En el simulador usa uno más liviano.",
+  file_type: "Ese tipo de archivo no se puede enviar por WhatsApp. Usa una foto (JPG o PNG), un audio, un video MP4, un PDF, Word o Excel.",
+  whatsapp_not_connected: "WhatsApp no está conectado en esta agencia. El administrador lo enciende en Configuración › Canales.",
   quote_draft_exists: "Otra persona acaba de crear la versión nueva de esta cotización. Recarga la página para abrirla.",
 } as const;
 
@@ -133,6 +143,12 @@ const FIELD_MESSAGES: Record<string, string> = {
   "invalid_input:defaultIncludes": "Cada texto tiene como máximo 4000 caracteres.",
   "invalid_input:defaultExcludes": "Cada texto tiene como máximo 4000 caracteres.",
   "invalid_input:defaultPaymentTerms": "Cada texto tiene como máximo 4000 caracteres.",
+  "invalid_input:simName": "Escribe el nombre del cliente de prueba (máximo 160 caracteres).",
+  "invalid_input:simPhone": "Escribe un teléfono válido, por ejemplo 300 555 0123.",
+  "invalid_input:simText": "Escribe el mensaje o adjunta un archivo (máximo 4000 caracteres).",
+  "invalid_input:templateTitle": "Escribe el nombre de la plantilla con letras o números (máximo 60).",
+  "invalid_input:templateBody": "Escribe el texto de la plantilla (máximo 1024 caracteres).",
+  "invalid_input:rejectedReason": "Escribe el motivo del rechazo (máximo 300 caracteres).",
   "invalid_input:defaultCancellation": "Cada texto tiene como máximo 4000 caracteres.",
 };
 
@@ -159,6 +175,12 @@ export const CODE_FIELDS: Partial<Record<ErrorCode, string>> = {
   exchange_rate_required: "exchangeRate",
   valid_until_required: "validUntil",
   valid_until_past: "validUntil",
+  template_params: "params",
+  template_name_taken: "templateTitle",
+  template_body: "templateBody",
+  sim_phone_taken: "simPhone",
+  file_too_big: "simFile",
+  file_type: "simFile",
 };
 
 export function isErrorCode(value: unknown): value is ErrorCode {

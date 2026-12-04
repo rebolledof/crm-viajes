@@ -4,7 +4,7 @@ import { normalizeEmail } from "./invitations";
 import { normalizePhone } from "./phone";
 import type { Role } from "./permissions";
 
-export type InboundKind = "formulario" | "chat" | "correo";
+export type InboundKind = "formulario" | "chat" | "correo" | "whatsapp";
 export type ConversationStatus = "abierta" | "pendiente" | "resuelta";
 export type MessageVia = "formulario" | "chat" | "correo" | "whatsapp";
 export type InboxFilter = "sin_responder" | "mias" | "sin_asignar" | "todas" | "resueltas";
@@ -21,7 +21,7 @@ export function isInboxFilter(v: unknown): v is InboxFilter {
   return typeof v === "string" && INBOX_FILTERS.some((f) => f.key === v);
 }
 
-export const CHANNEL_LABELS: Record<InboundKind, string> = { formulario: "Formulario web", chat: "Chat web", correo: "Correo" };
+export const CHANNEL_LABELS: Record<InboundKind, string> = { formulario: "Formulario web", chat: "Chat web", correo: "Correo", whatsapp: "WhatsApp" };
 export const VIA_LABELS: Record<MessageVia, string> = { formulario: "Formulario web", chat: "Chat web", correo: "Correo", whatsapp: "WhatsApp" };
 export const STATUS_LABELS: Record<ConversationStatus, string> = { abierta: "Abierto", pendiente: "Pendiente", resuelta: "Resuelto" };
 
