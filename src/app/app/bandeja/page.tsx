@@ -331,7 +331,7 @@ function Conversation({
                 {c.opportunityId ? (
                   <form action={resolveConversationAction} className="absolute right-0 z-10 mt-1 w-64 rounded border border-line bg-surface p-3 text-sm shadow-lg">
                     {hidden}
-                    <p className="text-slate-700">Sale de Mías y de Sin asignar. Si el cliente vuelve a escribir, se reabre sola.</p>
+                    <p className="text-slate-700">Sale de Míos y de Sin asignar. Si el cliente vuelve a escribir, se reabre solo.</p>
                     <button className="mt-2 rounded bg-brand px-3 py-1.5 font-medium text-brand-contrast hover:bg-brand-strong">Sí, resolver</button>
                   </form>
                 ) : (

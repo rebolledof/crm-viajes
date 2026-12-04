@@ -6,7 +6,7 @@ import { Icon } from "@/components/icons";
 import { stagePath } from "@/domain/guide";
 import { getDb, withUser } from "@/db/client";
 import { can } from "@/domain/permissions";
-import { STAGE_KIND_LABELS } from "@/domain/pipeline";
+import { TRIP_STATE_LABELS } from "@/domain/pipeline";
 import { formatPhone } from "@/domain/phone";
 import { whatsappAllowed } from "@/domain/whatsapp";
 import { getContactDetail, whatsappDraft } from "@/server/contacts";
@@ -172,7 +172,7 @@ export default async function ContactoPage({ params, searchParams }: { params: P
                   <li key={o.id} className="flex flex-wrap items-center gap-2 border-b border-slate-100 py-2 text-sm last:border-b-0">
                     <Link href={`/app/oportunidades/${o.id}`} className="font-medium text-brand-text hover:underline">{o.destination || "Sin destino"}</Link>
                     <Chip tone={o.stageKind === "ganada" ? "green" : o.stageKind === "perdida" ? "red" : "brand"}>{o.stageName}</Chip>
-                    <span className="text-slate-600">{STAGE_KIND_LABELS[o.stageKind]} · {memberName(members, o.ownerId)}</span>
+                    <span className="text-slate-600">{TRIP_STATE_LABELS[o.stageKind]} · {memberName(members, o.ownerId)}</span>
                   </li>
                 ))}
               </ul>

@@ -4,7 +4,7 @@ import { Chip, Notice, PageHeader, inputClass, buttonClass, linkButtonClass } fr
 import { Icon } from "@/components/icons";
 import { dueState } from "@/domain/tasks";
 import { getDb, withUser } from "@/db/client";
-import { STAGE_KIND_LABELS } from "@/domain/pipeline";
+import { TRIP_STATE_LABELS } from "@/domain/pipeline";
 import { listOpportunities, listStages } from "@/server/opportunities";
 import { requireActiveAgency } from "@/server/session";
 import { activeMembers } from "@/server/tasks";
@@ -99,7 +99,7 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
                   <header className="px-1">
                     <h2 className="flex items-baseline justify-between gap-2 text-sm font-semibold text-slate-900">
                       <span>{s.name}</span>
-                      <span className="rounded-full bg-surface px-2 text-xs font-medium text-slate-600">{s.kind !== "abierta" ? `${STAGE_KIND_LABELS[s.kind]} · ` : ""}{list.length}</span>
+                      <span className="rounded-full bg-surface px-2 text-xs font-medium text-slate-600">{s.kind !== "abierta" ? `${TRIP_STATE_LABELS[s.kind]} · ` : ""}{list.length}</span>
                     </h2>
                     {s.goal && <p className="mt-0.5 text-xs text-slate-600"><span className="font-medium">Meta:</span> {s.goal}</p>}
                   </header>
@@ -129,7 +129,7 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
 type Opp = Awaited<ReturnType<typeof listOpportunities>>[number];
 
 function NextAction({ o }: { o: Opp }) {
-  if (o.stageKind !== "abierta") return <span className="text-slate-500">{STAGE_KIND_LABELS[o.stageKind]}</span>;
+  if (o.stageKind !== "abierta") return <span className="text-slate-500">{TRIP_STATE_LABELS[o.stageKind]}</span>;
   return o.nextActionAt ? (
     <span className="text-slate-700">{o.nextActionTitle} · {fechaHora.format(new Date(o.nextActionAt))}</span>
   ) : (

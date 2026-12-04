@@ -11,10 +11,10 @@ export type InboxFilter = "sin_responder" | "mias" | "sin_asignar" | "todas" | "
 
 export const INBOX_FILTERS: { key: InboxFilter; label: string }[] = [
   { key: "sin_responder", label: "Sin responder" },
-  { key: "mias", label: "Mías" },
+  { key: "mias", label: "Míos" },
   { key: "sin_asignar", label: "Sin asignar" },
-  { key: "todas", label: "Todas" },
-  { key: "resueltas", label: "Resueltas" },
+  { key: "todas", label: "Todos" },
+  { key: "resueltas", label: "Resueltos" },
 ];
 
 export function isInboxFilter(v: unknown): v is InboxFilter {
@@ -23,7 +23,7 @@ export function isInboxFilter(v: unknown): v is InboxFilter {
 
 export const CHANNEL_LABELS: Record<InboundKind, string> = { formulario: "Formulario web", chat: "Chat web", correo: "Correo" };
 export const VIA_LABELS: Record<MessageVia, string> = { formulario: "Formulario web", chat: "Chat web", correo: "Correo", whatsapp: "WhatsApp" };
-export const STATUS_LABELS: Record<ConversationStatus, string> = { abierta: "Abierta", pendiente: "Pendiente", resuelta: "Resuelta" };
+export const STATUS_LABELS: Record<ConversationStatus, string> = { abierta: "Abierto", pendiente: "Pendiente", resuelta: "Resuelto" };
 
 /** Sin responder (RF-265): abierta y vencido el plazo calculado en horario laboral. */
 export function isUnanswered(c: { status: ConversationStatus; replyDueAt: Date | null }, now: Date): boolean {
@@ -37,7 +37,7 @@ export const STEP_LABELS: Record<ConversationStep, string> = {
   responder: "Responder",
   esperando: "Esperando al cliente",
   crear_oportunidad: "Crear viaje",
-  resuelta: "Resuelta",
+  resuelta: "Resuelto",
 };
 
 /**

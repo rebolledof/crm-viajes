@@ -64,7 +64,7 @@ const OK_MESSAGES: Record<string, string> = {
   ajustes: "Ajustes guardados.",
   paso: "Paso agregado.",
   borrado: "Paso borrado.",
-  tomada: "Tomaste el mensaje. Ahora está en Mías.",
+  tomada: "Tomaste el mensaje. Ahora está en Míos.",
   asignada: "Responsable del mensaje cambiado.",
   resuelta: "Mensaje resuelto. Si el cliente vuelve a escribir, se reabre solo.",
   oportunidad_creada: "Viaje creado y vinculado. Ya arrancaron sus tareas automáticas.",

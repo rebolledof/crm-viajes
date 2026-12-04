@@ -8,6 +8,13 @@ export const STAGE_KIND_LABELS: Record<StageKind, string> = {
   perdida: "Perdida",
 };
 
+/** El estado de un viaje (masculino), para la ficha y la lista de Viajes; STAGE_KIND_LABELS es el tipo de etapa. */
+export const TRIP_STATE_LABELS: Record<StageKind, string> = {
+  abierta: "Abierto",
+  ganada: "Ganado",
+  perdida: "Perdido",
+};
+
 export const LOSS_REASONS = ["precio", "sin_disponibilidad", "cambio_de_planes", "sin_respuesta", "competencia", "otro"] as const;
 export type LossReason = (typeof LOSS_REASONS)[number];
 

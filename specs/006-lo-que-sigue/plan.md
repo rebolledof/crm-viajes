@@ -16,6 +16,16 @@
 - Cinco palabras: los textos visibles cambian con un cambio automático que solo toca textos (no rutas ni códigos), revisado a mano por concordancia (el viaje, el mensaje). "Seguimientos" pasa a "Tareas automáticas" en el menú de configuración, que se llama "Configuración" y lo ven todos (los asesores tienen plantillas personales). El tipo de tarea "Seguimiento" se muestra como "Retomar".
 - Pruebas: `tests/integration/lo-que-sigue-b.test.ts` (AC-610 a AC-613, AC-615), `tests/unit/lo-que-sigue.test.ts` (reglas) y `tests/unit/cinco-palabras.test.ts` (AC-614: recorre los textos de la interfaz con el analizador de TypeScript y revisa el menú). AC-616 se revisó en el navegador (escritorio y 375 px, con teclado).
 
+### Prueba independiente de la parte B (T-100, Sonnet 5.5, 4 dic 2026)
+
+- H-1 (media): una cotización enviada de un viaje ganado o perdido seguía en Hoy. Corregido: solo viajes abiertos. Con prueba.
+- H-2 (media): concordancia tras el cambio de palabras. Estado del viaje "Abierto/Ganado/Perdido" (`TRIP_STATE_LABELS`, aparte del tipo de etapa); filtros y estados de la Bandeja "Míos/Todos/Resueltos", "Abierto/Resuelto"; "se reabre solo".
+- H-3 (media): nombres guardados en la base con las palabras viejas (plantillas sembradas como "Oportunidad nueva: contacto rápido", la etapa "Pendiente de contacto" y el texto de cancelación automática). Cambiarlos toca datos de las agencias: decide Felipe.
+- H-4 (baja): el texto del viaje sin tareas hablaba de la sección vieja de Mi día. Corregido.
+- H-5 (baja): "Llamar" y "Hacer" abren la fila, donde se marca hecha; no llaman. Anotado.
+- H-6 (baja): ocultar el recuadro no muestra un aviso; el cambio se ve en la pantalla. Anotado.
+- Pruebas extra del probador: `tests/unit/lo-que-sigue-b-qa.test.ts` y `tests/integration/lo-que-sigue-b-qa.test.ts`.
+
 ## Parte C
 
 Se detalla al empezar.

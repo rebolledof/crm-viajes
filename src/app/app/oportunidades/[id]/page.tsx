@@ -4,7 +4,7 @@ import { Card, Notice, PageHeader, linkButtonClass, secondaryButtonClass } from 
 import { Icon } from "@/components/icons";
 import { stagePath } from "@/domain/guide";
 import { getDb, withUser } from "@/db/client";
-import { LOSS_REASON_LABELS, STAGE_KIND_LABELS } from "@/domain/pipeline";
+import { LOSS_REASON_LABELS, TRIP_STATE_LABELS } from "@/domain/pipeline";
 import { can } from "@/domain/permissions";
 import { PRIORITY_LABELS } from "@/domain/tasks";
 import { whatsappAllowed } from "@/domain/whatsapp";
@@ -73,7 +73,7 @@ export default async function OportunidadPage({ params, searchParams }: { params
         actions={canWrite && <Link href={`${back}/editar`} className={secondaryButtonClass}>Editar datos</Link>}
       >
         <p className="text-sm text-slate-600">
-          {STAGE_KIND_LABELS[data.stageKind]} · {memberName(members, o.ownerId)}
+          {TRIP_STATE_LABELS[data.stageKind]} · {memberName(members, o.ownerId)}
           {o.closedAt && ` · cerrada el ${fechaHora.format(o.closedAt)}`}
         </p>
       </PageHeader>
@@ -106,7 +106,7 @@ export default async function OportunidadPage({ params, searchParams }: { params
               <p className="mt-3 text-sm text-slate-600">
                 ¿Todavía no sabes qué sigue?{" "}
                 <Link href={back} className={linkButtonClass}>Lo defino después</Link>
-                {" "}y el viaje quedará en «Sin siguiente paso» de Mi día para que no se olvide.
+                {" "}y el viaje saldrá en Mi día como «Viaje sin tarea» para que no se olvide.
               </p>
             </section>
           )}

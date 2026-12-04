@@ -119,6 +119,8 @@ export async function collectNextUp(tx: Tx, agencyId: string, scope: Scope, now:
       and(
         eq(quoteVersions.agencyId, agencyId),
         eq(quoteVersions.status, "enviada"),
+        // Un viaje ganado o perdido ya no espera respuesta de su cotización (H-1 de la prueba independiente).
+        eq(pipelineStages.kind, "abierta"),
         sql`${quoteVersions.validUntil} between ${today}::date and ${addDays(today, EXPIRING_SOON_DAYS)}::date`,
         mine ? sql`(${opportunities.ownerId} = ${mine} or ${quoteVersions.sentBy} = ${mine})` : eq(opportunities.contactId, contactId!),
       ),
