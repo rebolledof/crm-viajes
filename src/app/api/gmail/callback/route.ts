@@ -39,7 +39,7 @@ export async function GET(req: Request) {
     return back("ok=gmail_conectado");
   } catch (err) {
     if (err instanceof AppError && err.code === "permission_denied") return back("error=permission_denied");
-    if (err instanceof GmailError) return back(err.code === "revoked" ? "error=gmail_otra_cuenta" : "error=gmail_fallo_conexion");
+    if (err instanceof GmailError) return back(err.code === "config" ? "error=gmail_config" : "error=gmail_fallo_conexion");
     console.error(err);
     return back("error=gmail_fallo_conexion");
   }

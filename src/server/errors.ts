@@ -70,6 +70,7 @@ export const ERROR_MESSAGES = {
   gmail_permisos: "Google no dio todos los permisos. Vuelve a conectar y deja marcadas las casillas de leer y enviar correos.",
   gmail_otra_cuenta: "Esa cuenta de Google no es la de la app del CRM. En modo personal solo se puede conectar la cuenta que creó la app.",
   gmail_vencido: "El intento de conexión venció o se hizo en otra pestaña. Pulsa «Conectar Gmail» otra vez desde Canales.",
+  gmail_config: "Google rechazó la configuración de la app del CRM. Revisa en Vercel el ID y el secreto de cliente, y en Google que la dirección de vuelta sea la de la guía; luego vuelve a conectar.",
   gmail_fallo_revision: "No se pudo revisar Gmail ahora. Si la tarjeta de Correo dice que se perdió la conexión, vuelve a conectar; si no, inténtalo en un minuto.",
   gmail_fallo_conexion: "Google no respondió bien al conectar. Espera un momento y vuelve a intentarlo.",
   quote_draft_exists: "Otra persona acaba de crear la versión nueva de esta cotización. Recarga la página para abrirla.",

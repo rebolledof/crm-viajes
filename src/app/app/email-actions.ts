@@ -44,7 +44,8 @@ export async function syncGmailNowAction(fd: FormData): Promise<void> {
   // Solo se puede pedir la revisión de la agencia activa (sale de la sesión, no del formulario).
   const { active } = await requireActiveAgency();
   const back = fd.get("back")?.toString() === "bandeja" ? "/app/bandeja" : `${CANALES}`;
-  if (!can(active.role, "inbox.manage") && back !== "/app/bandeja") redirect(`${CANALES}?error=permission_denied`);
+  // Lectura no la pide (gasta cuota de Google; prueba independiente, H-10).
+  if (!can(active.role, back === "/app/bandeja" ? "crm.write" : "inbox.manage")) redirect(`${back}?error=permission_denied`);
   const cfg = emailDeps.config();
   if (!cfg) redirect(`${back}?error=gmail_no_configurado${back === CANALES ? "#correo" : ""}`);
   const r = await syncEmail(getDb(), cfg, { agencyId: active.agencyId, fetchImpl: emailDeps.fetch });

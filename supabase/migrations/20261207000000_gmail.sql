@@ -206,6 +206,11 @@ begin
   if p_gmail_id !~ '^[A-Za-z0-9]{1,40}$' or p_thread_id !~ '^[A-Za-z0-9]{1,40}$' then
     raise exception 'invalid_input' using errcode = 'P0001';
   end if;
+  -- Si una revisión ya trajo este correo desde Gmail como "Enviado desde Gmail", ese duplicado se
+  -- quita: el mensaje es el del asesor (H-2).
+  perform pg_advisory_xact_lock(hashtext('gmail-msg:' || v_msg.agency_id::text || ':' || p_gmail_id));
+  delete from public.messages
+  where agency_id = v_msg.agency_id and external_id = p_gmail_id and sent_from = 'gmail' and id <> p_message;
   update public.messages set delivery_status = 'enviado', delivery_at = now(), external_id = p_gmail_id,
     email_header_id = left(p_header_id, 300)
   where id = p_message;
@@ -282,9 +287,6 @@ begin
   if v_actor is null then
     return null;
   end if;
-  if exists (select 1 from public.messages where agency_id = p_agency and external_id = v_gid) then
-    return null;
-  end if;
   v_ts := case when coalesce(p_msg ->> 'at', '') ~ '^[0-9]{1,15}$' then to_timestamp((p_msg ->> 'at')::bigint / 1000.0) end;
   -- Nada anterior a la conexión (RF-702).
   if v_ts is null or v_ts < v_acc.connected_at - interval '1 minute' then
@@ -294,12 +296,20 @@ begin
     v_body := '(Correo sin texto)';
   end if;
 
+  -- Dos revisiones a la vez (cada minuto, al abrir la bandeja, "Revisar ahora") o una revisión
+  -- durante un envío: se ordenan por mensaje y por hilo antes de mirar si ya está (H-2).
+  -- Orden: hilo, conversación (espera a una respuesta del CRM que se está enviando en ella) y mensaje.
   perform pg_advisory_xact_lock(hashtext('gmail-thread:' || p_agency::text || ':' || v_thread));
-  select id into v_conv from public.conversations where agency_id = p_agency and email_thread_id = v_thread;
+  select id into v_conv from public.conversations where agency_id = p_agency and email_thread_id = v_thread for update;
+  perform pg_advisory_xact_lock(hashtext('gmail-msg:' || p_agency::text || ':' || v_gid));
+  if exists (select 1 from public.messages where agency_id = p_agency and external_id = v_gid) then
+    return null;
+  end if;
 
   if coalesce((p_msg ->> 'outgoing')::boolean, false) or v_from = v_acc.email then
-    -- Respuesta escrita en Gmail (RF-704): solo en un hilo que ya está en el CRM.
-    if v_conv is null then
+    -- Respuesta escrita en Gmail (RF-704): solo en un hilo que ya está en el CRM. Lo que envió el
+    -- CRM (Message-ID "<crm.…>") ya está como mensaje del asesor.
+    if v_conv is null or coalesce(v_header, '') like '<crm.%' then
       return null;
     end if;
     insert into public.messages (agency_id, conversation_id, direction, via, body, external_id, sent_from, email_header_id, full_body)
@@ -309,6 +319,11 @@ begin
   end if;
 
   if v_from !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(v_from) > 254 then
+    return null;
+  end if;
+
+  -- Otra categoría de Gmail o sin la etiqueta CRM: solo si responde un hilo que ya está (H-4).
+  if v_conv is null and coalesce((p_msg ->> 'threadOnly')::boolean, false) then
     return null;
   end if;
 

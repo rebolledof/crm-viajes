@@ -139,23 +139,37 @@ async function syncAccount(db: Db, cfg: GmailConfig, t: SyncTarget, fetchImpl: F
   let next = t.history_id;
   try {
     let page: string | undefined;
-    do {
+    // Si hay más de MAX_PER_RUN cambios, el punto de lectura avanza solo hasta el último registro
+    // leído: el resto entra en la revisión siguiente (prueba independiente, H-1).
+    pages: do {
       const h = await gmail.history(t.history_id, page);
       for (const item of h.history ?? []) {
+        if (ids.length >= MAX_PER_RUN) {
+          page = undefined;
+          break pages;
+        }
         for (const a of [...(item.messagesAdded ?? []), ...(item.labelsAdded ?? [])]) if (!ids.includes(a.message.id)) ids.push(a.message.id);
+        if (item.id) next = item.id;
       }
-      next = h.historyId;
       page = h.nextPageToken;
-    } while (page && ids.length < MAX_PER_RUN);
+      if (!page) next = h.historyId;
+    } while (page);
   } catch (err) {
     if (!(err instanceof GmailError && err.code === "history_expired")) throw err;
     // El punto de lectura venció (más de una semana sin revisar): se buscan los de los últimos días.
-    const since = Math.floor(new Date(t.last_sync_at ?? t.connected_at).getTime() / 1000) - 3600;
-    for (const m of (await gmail.listSince(since)).messages ?? []) if (!ids.includes(m.id)) ids.push(m.id);
     next = (await gmail.profile()).historyId;
+    const since = Math.floor(new Date(t.last_sync_at ?? t.connected_at).getTime() / 1000) - 3600;
+    let page: string | undefined;
+    do {
+      const l = await gmail.listSince(since, page);
+      for (const m of l.messages ?? []) if (!ids.includes(m.id)) ids.push(m.id);
+      page = l.nextPageToken;
+    } while (page && ids.length < 1000);
+    // listSince trae lo más nuevo primero: se guardan en orden de llegada.
+    ids.reverse();
   }
   let count = 0;
-  for (const id of ids.slice(0, MAX_PER_RUN)) {
+  for (const id of ids) {
     let full;
     try {
       full = await gmail.message(id);
@@ -166,7 +180,7 @@ async function syncAccount(db: Db, cfg: GmailConfig, t: SyncTarget, fetchImpl: F
     const dir = gmailShouldIngest(full.labelIds, { labelOnly: t.label_only, crmLabelId: labelId });
     if (!dir) continue;
     const parsed = parseGmailMessage(full);
-    if (dir === "entrante" && parsed.automatic) continue;
+    if (dir !== "saliente" && parsed.automatic) continue;
     const body = stripQuoted(parsed.text);
     const payload = {
       id: parsed.id,
@@ -178,20 +192,28 @@ async function syncAccount(db: Db, cfg: GmailConfig, t: SyncTarget, fetchImpl: F
       body: body.slice(0, 20000),
       fullBody: body.trim() === parsed.text.trim() ? null : parsed.text.slice(0, 100000),
       outgoing: dir === "saliente",
+      // Solo si es respuesta de un hilo que ya está en el CRM (H-4).
+      threadOnly: dir === "hilo",
     };
     const [row] = await withAnon(db, (tx) => tx.execute<{ id: string | null }>(sql`select app.email_ingest(${t.agency_id}::uuid, ${t.email}, ${JSON.stringify(payload)}::jsonb) as id`));
     if (!row?.id) continue;
     count++;
-    if (dir !== "entrante") continue;
+    if (dir === "saliente") continue;
     for (const a of parsed.attachments) {
-      let data: Buffer | null = null;
-      if (attachmentStorable(a.mimeType, a.size)) {
-        const raw = a.inlineData ?? (a.attachmentId ? (await gmail.attachment(parsed.id, a.attachmentId)).data : null);
-        data = raw ? decodeBase64Url(raw) : null;
+      try {
+        let data: Buffer | null = null;
+        if (attachmentStorable(a.mimeType, a.size)) {
+          const raw = a.inlineData ?? (a.attachmentId ? (await gmail.attachment(parsed.id, a.attachmentId)).data : null);
+          data = raw ? decodeBase64Url(raw) : null;
+        }
+        await withAnon(db, (tx) =>
+          tx.execute(sql`select app.email_attachment_add(${t.agency_id}::uuid, ${row.id}::uuid, ${a.index}, ${attachmentKind(a.mimeType)}, ${a.mimeType.slice(0, 100)}, ${a.fileName}, ${a.size}, ${data})`),
+        );
+      } catch (err) {
+        // Un adjunto que falla no frena la revisión: el correo ya quedó guardado (H-9).
+        if (err instanceof GmailError && err.code === "revoked") throw err;
+        console.error("adjunto de Gmail no guardado", err instanceof Error ? err.message : err);
       }
-      await withAnon(db, (tx) =>
-        tx.execute(sql`select app.email_attachment_add(${t.agency_id}::uuid, ${row.id}::uuid, ${a.index}, ${attachmentKind(a.mimeType)}, ${a.mimeType.slice(0, 100)}, ${a.fileName}, ${a.size}, ${data})`),
-      );
     }
   }
   await withAnon(db, (tx) => tx.execute(sql`select app.email_sync_done(${t.agency_id}::uuid, ${t.email}, ${next}, ${labelId}, null)`));

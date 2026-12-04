@@ -391,6 +391,8 @@ export async function replyConversation(
   } catch (err) {
     rethrowBusiness(err);
   }
+  // Una respuesta que no salió no cuenta como respondida: no cierra tareas (prueba independiente, H-3).
+  if (failed) return { link, failed, doneTasks: [], needsNextStep: false };
   await logActivity(tx, { agencyId, contactId: c.contactId, opportunityId: c.opportunityId, actorId: userId, kind: "bandeja.respuesta", data: { conversacion: id, via: input.via } });
   if (!c.opportunityId) return { link, failed, doneTasks: [], needsNextStep: false };
   const doneTasks = await completeOnReply(tx, userId, agencyId, c.opportunityId, input.via);

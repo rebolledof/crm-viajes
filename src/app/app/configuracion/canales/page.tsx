@@ -201,6 +201,13 @@ export default async function CanalesPage({ searchParams }: { searchParams: Sear
                   </span>
                 </p>
               )}
+              {mailOn.status === "funcionando" && mailOn.lastError && (
+                <Notice tone="error">
+                  {mailOn.lastError === "gmail_config"
+                    ? "La última revisión falló: Google rechazó la configuración de la app del CRM. Revisa en Vercel el ID y el secreto de cliente, y que la API de Gmail esté activada (guía de Gmail)."
+                    : "La última revisión de Gmail falló. El CRM lo intenta otra vez cada minuto; si sigue igual, pulsa «Revisar ahora» o vuelve a conectar."}
+                </Notice>
+              )}
               <p className="text-slate-600">
                 El CRM revisa Gmail cada minuto y cada vez que alguien abre la bandeja.
                 {mailOn.lastSyncAt ? ` Última revisión: ${fechaHora.format(mailOn.lastSyncAt)}` : " Todavía no se ha revisado."}

@@ -153,14 +153,19 @@ export function parseGmailMessage(m: GmailMessage): ParsedEmail {
   };
 }
 
-/** Solo la bandeja Principal (no Promociones, Social, Notificaciones, Foros ni Spam), y con la etiqueta CRM si se pidió. */
-export function gmailShouldIngest(labelIds: string[] | undefined, opts: { labelOnly: boolean; crmLabelId: string | null }): "entrante" | "saliente" | null {
+/**
+ * Solo la bandeja Principal (no Promociones, Social, Notificaciones, Foros ni Spam), y con la etiqueta
+ * CRM si se pidió. "hilo": no entra como conversación nueva, pero sí si es la respuesta de un hilo que
+ * ya está en el CRM (Gmail a veces la clasifica en otra categoría o sin la etiqueta; prueba
+ * independiente, H-4).
+ */
+export function gmailShouldIngest(labelIds: string[] | undefined, opts: { labelOnly: boolean; crmLabelId: string | null }): "entrante" | "hilo" | "saliente" | null {
   const labels = new Set(labelIds ?? []);
   if (labels.has("SPAM") || labels.has("TRASH") || labels.has("DRAFT")) return null;
   if (labels.has("SENT")) return "saliente";
   if (!labels.has("INBOX")) return null;
-  if (["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"].some((c) => labels.has(c))) return null;
-  if (opts.labelOnly && (!opts.crmLabelId || !labels.has(opts.crmLabelId))) return null;
+  if (["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"].some((c) => labels.has(c))) return "hilo";
+  if (opts.labelOnly && (!opts.crmLabelId || !labels.has(opts.crmLabelId))) return "hilo";
   return "entrante";
 }
 
@@ -197,7 +202,11 @@ export function encodeHeader(value: string): string {
 
 function encodeAddress(email: string, name?: string | null): string {
   if (!/^[^@\s<>,"]+@[^@\s<>,"]+$/.test(email)) throw new Error("bad_address");
-  return name ? `${encodeHeader(name.replace(/"/g, ""))} <${email}>` : email;
+  if (!name) return email;
+  const clean = name.replace(/["\\]/g, "").replace(/[\r\n]+/g, " ").trim();
+  const enc = encodeHeader(clean);
+  // "Viajes, S.A. (Cali)" va entre comillas para no partirse en dos direcciones (H-7).
+  return `${enc === clean && /[,.;:()<>@[\]]/.test(clean) ? `"${clean}"` : enc} <${email}>`;
 }
 
 /**

@@ -23,7 +23,7 @@ export function gmailConfig(env: Record<string, string | undefined> = process.en
 /** Error de Google: `revoked` cuando el permiso se quitó o venció (hay que volver a conectar). */
 export class GmailError extends Error {
   constructor(
-    public readonly code: "revoked" | "history_expired" | "not_found" | "rate_limited" | "failed",
+    public readonly code: "revoked" | "config" | "history_expired" | "not_found" | "rate_limited" | "failed",
     public readonly status = 0,
   ) {
     super(`gmail_${code}`);
@@ -75,7 +75,13 @@ type Fetch = typeof fetch;
 async function tokenRequest(fetchImpl: Fetch, body: Record<string, string>) {
   const res = await fetchImpl(TOKEN_URL, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() });
   const data = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; scope?: string; error?: string };
-  if (!res.ok || !data.access_token) throw new GmailError(data.error === "invalid_grant" || res.status === 400 || res.status === 401 ? "revoked" : "failed", res.status);
+  if (!res.ok || !data.access_token) {
+    // Solo "invalid_grant" es un permiso quitado o vencido; un ID, secreto o dirección de vuelta
+    // equivocados son de configuración (prueba independiente, H-5).
+    if (data.error === "invalid_grant") throw new GmailError("revoked", res.status);
+    if (data.error === "invalid_client" || data.error === "unauthorized_client" || data.error === "redirect_uri_mismatch") throw new GmailError("config", res.status);
+    throw new GmailError("failed", res.status);
+  }
   return data;
 }
 
@@ -104,9 +110,14 @@ export class GmailClient {
 
   private async call<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await this.fetchImpl(`${API}${path}`, { ...init, headers: { Authorization: `Bearer ${this.accessToken}`, "Content-Type": "application/json", ...(init?.headers ?? {}) } });
-    if (res.status === 401 || res.status === 403) {
-      const err = (await res.json().catch(() => ({}))) as { error?: { status?: string } };
-      throw new GmailError(err.error?.status === "RESOURCE_EXHAUSTED" ? "rate_limited" : "revoked", res.status);
+    if (res.status === 401) throw new GmailError("revoked", 401);
+    if (res.status === 403) {
+      // 403: cuota, permisos que faltan o la API de Gmail sin activar (H-5).
+      const err = (await res.json().catch(() => ({}))) as { error?: { status?: string; message?: string; errors?: { reason?: string }[] } };
+      const reason = `${err.error?.status ?? ""} ${err.error?.errors?.map((e) => e.reason).join(" ") ?? ""} ${err.error?.message ?? ""}`;
+      if (/RESOURCE_EXHAUSTED|rateLimit|userRateLimit|quota/i.test(reason)) throw new GmailError("rate_limited", 403);
+      if (/insufficient|scope/i.test(reason)) throw new GmailError("revoked", 403);
+      throw new GmailError("config", 403);
     }
     if (res.status === 404) throw new GmailError(path.startsWith("/history") ? "history_expired" : "not_found", 404);
     if (res.status === 429) throw new GmailError("rate_limited", 429);
@@ -129,15 +140,17 @@ export class GmailClient {
     p.append("historyTypes", "labelAdded");
     if (pageToken) p.set("pageToken", pageToken);
     return this.call<{
-      history?: { messagesAdded?: { message: { id: string; threadId: string; labelIds?: string[] } }[]; labelsAdded?: { message: { id: string; threadId: string; labelIds?: string[] } }[] }[];
+      history?: { id?: string; messagesAdded?: { message: { id: string; threadId: string; labelIds?: string[] } }[]; labelsAdded?: { message: { id: string; threadId: string; labelIds?: string[] } }[] }[];
       historyId: string;
       nextPageToken?: string;
     }>(`/history?${p.toString()}`);
   }
 
   /** Mensajes desde una fecha (cuando el punto de lectura ya venció). */
-  listSince(afterSeconds: number) {
-    return this.call<{ messages?: { id: string; threadId: string }[] }>(`/messages?${new URLSearchParams({ q: `after:${afterSeconds}`, maxResults: "100" }).toString()}`);
+  listSince(afterSeconds: number, pageToken?: string) {
+    const p = new URLSearchParams({ q: `after:${afterSeconds}`, maxResults: "100" });
+    if (pageToken) p.set("pageToken", pageToken);
+    return this.call<{ messages?: { id: string; threadId: string }[]; nextPageToken?: string }>(`/messages?${p.toString()}`);
   }
 
   message(id: string) {

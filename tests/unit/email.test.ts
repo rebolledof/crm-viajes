@@ -113,7 +113,8 @@ describe("qué correos entran (RF-702, decisión 1)", () => {
   it("bandeja Principal sí; Promociones, Social, Notificaciones, Spam no", () => {
     expect(gmailShouldIngest(["INBOX", "CATEGORY_PERSONAL", "UNREAD"], all)).toBe("entrante");
     expect(gmailShouldIngest(["INBOX"], all)).toBe("entrante");
-    for (const c of ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]) expect(gmailShouldIngest(["INBOX", c], all)).toBeNull();
+    // En otra categoría solo entra si responde un hilo que ya está en el CRM (H-4).
+    for (const c of ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]) expect(gmailShouldIngest(["INBOX", c], all)).toBe("hilo");
     expect(gmailShouldIngest(["SPAM"], all)).toBeNull();
     expect(gmailShouldIngest(["ARCHIVED"], all)).toBeNull();
   });
@@ -123,9 +124,9 @@ describe("qué correos entran (RF-702, decisión 1)", () => {
   });
   it("solo con la etiqueta CRM (AC-709)", () => {
     const only = { labelOnly: true, crmLabelId: "Label_7" };
-    expect(gmailShouldIngest(["INBOX"], only)).toBeNull();
+    expect(gmailShouldIngest(["INBOX"], only)).toBe("hilo");
     expect(gmailShouldIngest(["INBOX", "Label_7"], only)).toBe("entrante");
-    expect(gmailShouldIngest(["INBOX", "Label_7"], { labelOnly: true, crmLabelId: null })).toBeNull();
+    expect(gmailShouldIngest(["INBOX", "Label_7"], { labelOnly: true, crmLabelId: null })).toBe("hilo");
   });
 });
 
@@ -155,6 +156,10 @@ describe("responder en el mismo hilo (RF-703)", () => {
     expect(head).toContain("Message-ID: <crm.1@gmail.com>");
     expect(head.split("\r\n").some((l) => l.startsWith("Bcc:"))).toBe(false);
     expect(Buffer.from(body.replace(/\r\n/g, ""), "base64").toString("utf8")).toBe("Hola Lucía\r\nCon gusto");
+  });
+  it("un nombre con comas o paréntesis va entre comillas (H-7)", () => {
+    const head = decodeBase64Url(buildRawEmail({ from: "a@x.co", fromName: "Viajes, S.A. (Cali)", to: "b@x.co", subject: "s", body: "b", messageId: "<m@x>" })).toString("utf8");
+    expect(head).toContain('From: "Viajes, S.A. (Cali)" <a@x.co>');
   });
   it("rechaza un destinatario con caracteres raros", () => {
     expect(() => buildRawEmail({ from: "a@x.co", to: "b@x.co>, c@y.co", subject: "s", body: "b", messageId: "<m@x>" })).toThrow();
@@ -199,5 +204,15 @@ describe("token de Google y API (RF-711, AC-727)", () => {
     await expect(new GmailClient("a", reply(429)).profile()).rejects.toMatchObject({ code: "rate_limited" });
     await expect(new GmailClient("a", reply(403, { error: { status: "RESOURCE_EXHAUSTED" } })).profile()).rejects.toMatchObject({ code: "rate_limited" });
     await expect(new GmailClient("a", reply(500)).profile()).rejects.toMatchObject({ code: "failed" });
+    // H-5: la API sin activar no es "permiso quitado"; permisos que faltan sí.
+    await expect(new GmailClient("a", reply(403, { error: { status: "PERMISSION_DENIED", message: "Gmail API has not been used in project" } })).profile()).rejects.toMatchObject({ code: "config" });
+    await expect(new GmailClient("a", reply(403, { error: { status: "PERMISSION_DENIED", message: "Request had insufficient authentication scopes." } })).profile()).rejects.toMatchObject({ code: "revoked" });
+  });
+  it("un ID, secreto o dirección de vuelta equivocados son de configuración, no permiso quitado (H-5)", async () => {
+    const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
+    const c = { clientId: "c", clientSecret: "s", tokenKey: key };
+    await expect(exchangeCode(c, "x", "u", reply(401, { error: "invalid_client" }))).rejects.toMatchObject({ code: "config" });
+    await expect(exchangeCode(c, "x", "u", reply(400, { error: "redirect_uri_mismatch" }))).rejects.toMatchObject({ code: "config" });
+    await expect(exchangeCode(c, "x", "u", reply(400, { error: "invalid_grant" }))).rejects.toMatchObject({ code: "revoked" });
   });
 });

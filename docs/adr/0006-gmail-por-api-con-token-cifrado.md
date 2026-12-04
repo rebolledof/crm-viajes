@@ -18,4 +18,6 @@ Felipe eligió Gmail para el piloto (sin dominio propio): una cuenta de Gmail po
 
 - Cada agencia necesita su propia app de Google mientras se use el modo personal; para que cada asesor conecte su propio correo habría que verificar la app con Google (más adelante).
 - `anon` puede ejecutar cuatro funciones más; el esquema `app` no está expuesto en la API REST de Supabase. Probado en `tests/integration/chat.test.ts` y `gmail.test.ts`.
+- Riesgo aceptado (prueba independiente, H-6): `email_sync_targets` (anon) y `email_send_token` (administrador o asesor) devuelven el token cifrado, porque el servidor lo necesita para revisar y enviar. Sin `GMAIL_TOKEN_KEY`, que solo está en Vercel, no sirve. Si algún día se expone `app` o se usa la base desde otro lugar, pasar la revisión a un rol propio en vez de `anon`.
+- Varias revisiones a la vez (cron, bandeja, "Revisar ahora") se ordenan con un candado por mensaje en la base; no hay candado por cuenta, así que dos revisiones pueden leer lo mismo y la base descarta los repetidos.
 - Vercel Cron solo corre en producción: en la vista previa los correos llegan al abrir la bandeja o con "Revisar ahora".

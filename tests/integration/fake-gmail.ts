@@ -86,18 +86,22 @@ export class FakeMailbox {
     if (path === "/labels") return json({ labels: this.labels });
     if (path === "/history") {
       if (this.historyExpired) return json({ error: { code: 404 } }, 404);
+      // Como Gmail: de a 100 registros, con nextPageToken.
       const start = Number(url.searchParams.get("startHistoryId"));
-      const items = this.history
-        .filter((h) => h.id > start)
-        .map((h) => {
-          const m = this.messages.get(h.msgId)!;
-          return { id: String(h.id), [h.kind]: [{ message: { id: m.id, threadId: m.threadId, labelIds: m.labelIds } }] };
-        });
-      return json({ history: items, historyId: String(this.historyId) });
+      const offset = Number(url.searchParams.get("pageToken") ?? 0);
+      const all = this.history.filter((h) => h.id > start);
+      const items = all.slice(offset, offset + 100).map((h) => {
+        const m = this.messages.get(h.msgId)!;
+        return { id: String(h.id), [h.kind]: [{ message: { id: m.id, threadId: m.threadId, labelIds: m.labelIds } }] };
+      });
+      return json({ history: items, historyId: String(this.historyId), ...(offset + 100 < all.length ? { nextPageToken: String(offset + 100) } : {}) });
     }
     if (path === "/messages" && (init?.method ?? "GET") === "GET") {
       const after = Number((url.searchParams.get("q") ?? "").replace("after:", "")) * 1000;
-      return json({ messages: [...this.messages.values()].filter((m) => Number(m.internalDate) >= after).map((m) => ({ id: m.id, threadId: m.threadId })) });
+      const offset = Number(url.searchParams.get("pageToken") ?? 0);
+      // Como Gmail: lo más nuevo primero, de a 100.
+      const all = [...this.messages.values()].filter((m) => Number(m.internalDate) >= after).reverse();
+      return json({ messages: all.slice(offset, offset + 100).map((m) => ({ id: m.id, threadId: m.threadId })), ...(offset + 100 < all.length ? { nextPageToken: String(offset + 100) } : {}) });
     }
     if (path === "/messages/send") {
       const body = JSON.parse(String(init?.body)) as { raw: string; threadId?: string };

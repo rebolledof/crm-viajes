@@ -496,7 +496,9 @@ function Conversation({
                   : gmail
                     ? gmail.ok
                       ? `Por correo, la respuesta sale desde ${gmail.email} con tu firma${isMail ? ", en el mismo hilo de Gmail" : ""}. Por WhatsApp se abre tu app con el texto.`
-                      : "Se perdió la conexión con Gmail: las respuestas por correo quedan como «No se entregó» hasta que un administrador vuelva a conectar en Configuración › Canales."
+                      : role === "admin"
+                        ? "Se perdió la conexión con Gmail: las respuestas por correo quedan como «No se entregó» hasta que vuelvas a conectar en Configuración › Canales."
+                        : "Se perdió la conexión con Gmail: las respuestas por correo quedan como «No se entregó». Pide al administrador que vuelva a conectar Gmail."
                     : isMail
                       ? "Por correo se abre tu programa de correo con el texto y aquí queda registrado."
                       : "El formulario se responde por WhatsApp o correo: se abre tu app con el texto y aquí queda registrado."

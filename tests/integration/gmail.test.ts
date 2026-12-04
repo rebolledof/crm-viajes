@@ -10,7 +10,7 @@ import { createContact } from "../../src/server/contacts";
 import { connectGmail, disconnectGmail, emailAccount, emailDeps, gmailReplies, setLabelOnly, syncEmail } from "../../src/server/email";
 import { AppError, pgError } from "../../src/server/errors";
 import { encryptToken, type GmailConfig } from "../../src/server/gmail-api";
-import { getConversation, listConversations, replyConversation, retryWhatsAppMessage } from "../../src/server/inbox";
+import { createConversationOpportunity, getConversation, listConversations, replyConversation, retryWhatsAppMessage } from "../../src/server/inbox";
 import { attachmentFile, contactDocuments } from "../../src/server/whatsapp";
 import { FakeGoogle, type FakeMailbox } from "./fake-gmail";
 import { as, createUser, testDb } from "./helpers";
@@ -116,6 +116,42 @@ describe("recibir correos (AC-700 a AC-702)", () => {
     expect((await sync(a)).ingested).toBe(1);
   });
 
+  it("H-1: con más de 200 correos nuevos, el resto entra en la revisión siguiente", async () => {
+    const a = await newAgency("Correo muchos");
+    for (let i = 0; i < 250; i++) a.box.deliver({ from: `Cliente ${i} <c${i}@ejemplo.com>`, subject: `Consulta ${i}`, text: "Hola" });
+    expect((await sync(a)).ingested).toBe(200);
+    expect((await sync(a)).ingested).toBe(50);
+    expect(await convsOf(a)).toHaveLength(250);
+  });
+
+  it("H-1: si el punto de lectura venció, pagina la búsqueda (más de 100 correos)", async () => {
+    const a = await newAgency("Correo vencido muchos");
+    await sync(a);
+    a.box.historyExpired = true;
+    for (let i = 0; i < 130; i++) a.box.deliver({ from: `Cliente ${i} <v${i}@ejemplo.com>`, text: "Hola" });
+    expect((await sync(a)).ingested).toBe(130);
+  });
+
+  it("H-2: dos revisiones a la vez no fallan ni repiten mensajes", async () => {
+    const a = await newAgency("Correo a la vez");
+    for (let i = 0; i < 5; i++) a.box.deliver({ from: `Cliente ${i} <p${i}@ejemplo.com>`, text: "Hola" });
+    const [r1, r2] = await Promise.all([sync(a), sync(a)]);
+    expect([...r1.errors, ...r2.errors]).toEqual([]);
+    expect(r1.ingested + r2.ingested).toBe(5);
+    expect(await convsOf(a)).toHaveLength(5);
+  });
+
+  it("H-4: la respuesta de un hilo del CRM entra aunque Gmail la ponga en otra categoría; un correo nuevo ahí no", async () => {
+    const a = await newAgency("Correo categoría");
+    const first = a.box.deliver({ from: lucia, subject: "Viaje", text: "Hola" });
+    await sync(a);
+    a.box.deliver({ from: lucia, text: "Te mando los datos", threadId: a.box.threadOf(first), labels: ["INBOX", "CATEGORY_UPDATES"] });
+    a.box.deliver({ from: "Otro <otro@ejemplo.com>", text: "Promo", labels: ["INBOX", "CATEGORY_UPDATES"] });
+    expect((await sync(a)).ingested).toBe(1);
+    const [c] = await convsOf(a);
+    expect((await msgs(c.id)).at(-1)?.body).toBe("Te mando los datos");
+  });
+
   it("al abrir la bandeja no se revisa si se hizo hace menos de 30 segundos", async () => {
     const a = await newAgency("Correo reciente");
     await sync(a);
@@ -168,6 +204,33 @@ describe("responder en el mismo hilo (AC-703 a AC-705)", () => {
     expect((await conv(c.id)).status).toBe("pendiente");
     const d = await as(t.db, a.ana, (tx) => getConversation(tx, a.ana.id, a.id, c.id));
     expect(d.messages.at(-1)?.sentFrom).toBe("gmail");
+  });
+
+  it("H-2: si la revisión trae el correo que envió el CRM antes de confirmar el envío, no queda repetido", async () => {
+    const a = await newAgency("Correo carrera envío");
+    a.box.deliver({ from: lucia, subject: "Viaje", text: "Hola" });
+    await sync(a);
+    const [c] = await convsOf(a);
+    // Mientras Google acepta el envío, otra revisión ve en Gmail la copia enviada.
+    const real = emailDeps.fetch;
+    let other: Promise<unknown> | null = null;
+    emailDeps.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const res = await real(input, init);
+      if (String(input).includes("/messages/send")) {
+        const sent = (await res.clone().json()) as { id: string };
+        const box = a.box;
+        // Simula que el CRM no puso su propio Message-ID (Gmail a veces lo cambia).
+        box.messages.get(sent.id)!.payload!.headers = [{ name: "From", value: box.email }, { name: "Message-ID", value: `<${sent.id}@mail.gmail.com>` }];
+        other = sync(a);
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      return res;
+    }) as typeof fetch;
+    await as(t.db, a.ana, (tx) => replyConversation(tx, a.ana.id, a.id, c.id, { body: "Hola Lucía", via: "correo" }));
+    expect(await other).toMatchObject({ errors: [] });
+    const all = await msgs(c.id);
+    expect(all.filter((m) => m.direction === "saliente")).toHaveLength(1);
+    expect(all.at(-1)).toMatchObject({ authorId: a.ana.id, deliveryStatus: "enviado", sentFrom: "crm" });
   });
 
   it("un correo enviado desde Gmail en un hilo que no está en el CRM no entra", async () => {
@@ -278,6 +341,23 @@ describe("conexión perdida (AC-708) y reintento", () => {
     expect((await msgs(c.id)).at(-1)).toMatchObject({ deliveryStatus: "enviado", body: "¿Sigues interesada?" });
   });
 
+  it("H-3: una respuesta que no salió no marca hechas las tareas del viaje", async () => {
+    const a = await newAgency("Correo tarea");
+    a.box.deliver({ from: lucia, text: "Hola" });
+    await sync(a);
+    const [c] = await convsOf(a);
+    const opportunityId = await as(t.db, a.ana, (tx) => createConversationOpportunity(tx, a.ana.id, a.id, c.id));
+    const openSaludo = () =>
+      t.admin<{ n: number }[]>`select count(*)::int as n from public.tasks k join public.followup_steps s on s.id = k.step_id
+        where k.opportunity_id = ${opportunityId} and k.status = 'abierta' and s.done_on_reply`.then((r) => r[0].n);
+    const before = await openSaludo();
+    expect(before).toBeGreaterThan(0);
+    a.box.revoked = true;
+    const r = await as(t.db, a.ana, (tx) => replyConversation(tx, a.ana.id, a.id, c.id, { body: "Hola", via: "correo" }));
+    expect(r).toMatchObject({ failed: "gmail_sin_conexion", doneTasks: [] });
+    expect(await openSaludo()).toBe(before);
+  });
+
   it("si Google no acepta el envío por un fallo pasajero, la cuenta sigue funcionando", async () => {
     const a = await newAgency("Correo fallo pasajero");
     a.box.deliver({ from: lucia, text: "Hola" });
@@ -371,5 +451,24 @@ describe("permisos, aislamiento y token (AC-725 a AC-727)", () => {
     const [r] = await withAnon(t.db, (tx) => tx.execute<{ id: string | null }>(sql`select app.email_ingest(${a.id}::uuid, 'otra@gmail.com', ${payload}::jsonb) as id`));
     expect(r.id).toBeNull();
     await expect(withAnon(t.db, (tx) => tx.execute(sql`select app.email_connect(${a.id}::uuid, 'x@gmail.com', 'c', '1')`))).rejects.toSatisfy((e: unknown) => pgError(e)?.code === "42501");
+  });
+});
+
+describe("revisión cada minuto (/api/gmail/sync)", () => {
+  it("sin el CRON_SECRET correcto responde 401 y no revisa nada", async () => {
+    const { GET } = await import("../../src/app/api/gmail/sync/route");
+    const before = google.calls;
+    const call = (auth?: string) => GET(new Request("http://localhost/api/gmail/sync", { headers: auth ? { authorization: auth } : {} }));
+    const saved = process.env.CRON_SECRET;
+    try {
+      process.env.CRON_SECRET = "secreto-de-cron-de-prueba";
+      expect((await call()).status).toBe(401);
+      expect((await call("Bearer otro-secreto-de-cron-xx")).status).toBe(401);
+      process.env.CRON_SECRET = "corto";
+      expect((await call("Bearer corto")).status).toBe(401);
+    } finally {
+      process.env.CRON_SECRET = saved;
+    }
+    expect(google.calls).toBe(before);
   });
 });
