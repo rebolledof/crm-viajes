@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { Card, Chip, Notice, PageHeader, inputClass, linkButtonClass, secondaryButtonClass, type ChipTone } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
 import { getDb, withUser } from "@/db/client";
@@ -39,6 +40,8 @@ import { simulateWindowEndAction } from "../whatsapp-actions";
 import { Composer } from "./composer";
 import { AttachmentView, DeliveryLine, WindowBanner } from "./whatsapp-ui";
 import { conversationWindow, listTemplates, whatsappAccount } from "@/server/whatsapp";
+import { emailAccount, emailDeps, syncEmail } from "@/server/email";
+import { AutoRefresh } from "./auto-refresh";
 
 const CHANNEL_ICON: Record<InboundKind, IconName> = { formulario: "form", chat: "message", correo: "mail", whatsapp: "smartphone" };
 const CHANNEL_TONE: Record<InboundKind, string> = {
@@ -72,7 +75,10 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
   const q = sp.q?.trim().slice(0, 100) ?? "";
   const selectedId = sp.c && isUuid(sp.c) ? sp.c : null;
 
-  const [rows, members, replies, detail, wa, templates] = await withUser(db, user, async (tx) => {
+  // SPEC-007 parte 2: al abrir la bandeja se revisa Gmail después de responder (si no se hizo hace 30 s).
+  const gmailCfg = emailDeps.config();
+  if (gmailCfg) after(() => syncEmail(getDb(), gmailCfg, { agencyId: active.agencyId, minAgeMs: 30_000, fetchImpl: emailDeps.fetch }).then(() => undefined, (e) => console.error(e)));
+  const [rows, members, replies, detail, wa, templates, mail] = await withUser(db, user, async (tx) => {
     const d = selectedId
       ? await getConversation(tx, user.id, active.agencyId, selectedId).catch((e: unknown) => {
           if (e instanceof AppError && e.code === "not_found") return null;
@@ -86,6 +92,7 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
       Promise.resolve(d),
       whatsappAccount(tx, active.agencyId),
       d?.conversation.channel === "whatsapp" ? listTemplates(tx, user.id, active.agencyId) : Promise.resolve([]),
+      emailAccount(tx, active.agencyId),
     ]);
   });
   const names = await withUser(db, user, (tx) =>
@@ -129,6 +136,7 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
         }
       />
       <Flash sp={sp} />
+      <AutoRefresh />
       {isAdmin && counts0.unansweredTeam > 0 && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-900">
           <Icon name="alert" className="size-5" />
@@ -227,7 +235,7 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
 
         {/* Conversación */}
         {detail ? (
-          <Conversation detail={detail} role={active.role} me={user.id} filter={filter} who={who} members={members} replies={replies.map((r) => ({ id: r.id, title: r.title, shortcut: r.shortcut, body: r.body, personal: !!r.ownerId }))} agencyName={active.agencyName} myName={displayName(user.email)} now={now} backHref={href({ c: null })} justSeparated={sp.ok === "separado"} templates={templates.filter((t) => t.status === "aprobada").map((t) => ({ id: t.id, name: t.name, body: t.body, paramCount: t.paramCount, category: t.category }))} />
+          <Conversation detail={detail} role={active.role} me={user.id} filter={filter} who={who} members={members} replies={replies.map((r) => ({ id: r.id, title: r.title, shortcut: r.shortcut, body: r.body, personal: !!r.ownerId }))} agencyName={active.agencyName} myName={displayName(user.email)} now={now} backHref={href({ c: null })} justSeparated={sp.ok === "separado"} templates={templates.filter((t) => t.status === "aprobada").map((t) => ({ id: t.id, name: t.name, body: t.body, paramCount: t.paramCount, category: t.category }))} gmail={mail && mail.status !== "desconectada" ? { email: mail.email, ok: mail.status === "funcionando" } : null} />
         ) : (
           <Card className="hidden lg:block xl:col-span-2" bodyClassName="flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-slate-600">
             <Icon name="inbox" className="size-10 text-slate-400" />
@@ -279,6 +287,7 @@ function Conversation({
   backHref,
   justSeparated,
   templates,
+  gmail,
 }: {
   detail: Detail;
   role: "admin" | "asesor" | "lectura";
@@ -293,6 +302,8 @@ function Conversation({
   backHref: string;
   justSeparated: boolean;
   templates: { id: string; name: string; body: string; paramCount: number; category: "servicio" | "promocion" }[];
+  /** SPEC-007 parte 2: la cuenta de Gmail conectada (las respuestas por correo salen desde el CRM). */
+  gmail: { email: string; ok: boolean } | null;
 }) {
   const c = detail.conversation;
   const acts = conversationActions(role, me, c);
@@ -308,14 +319,23 @@ function Conversation({
   const waWindow = conversationWindow(c, now);
   const files = new Map<string, typeof detail.attachments>();
   for (const a of detail.attachments) if (a.messageId) files.set(a.messageId, [...(files.get(a.messageId) ?? []), a]);
+  const isMail = c.channel === "correo";
+  const emailChannel = {
+    via: "correo" as const,
+    label: "Enviar por correo",
+    // Un correo que llegó por Gmail se responde a quien escribió (RF-703).
+    blocked: isMail && c.writtenEmail ? (!detail.emailAllowed ? "El cliente retiró el permiso de correo." : null) : !detail.email ? "El cliente no dejó correo." : detail.emailUnverified ? "El correo llegó por el formulario o el chat y está sin verificar; confírmalo en la ficha del cliente." : !detail.emailAllowed ? "El cliente retiró el permiso de correo." : null,
+  };
   const channels = isWa
     ? // SPEC-007: WhatsApp se responde por WhatsApp, directo desde el CRM, a quien escribió.
       [{ via: "whatsapp" as const, label: "Enviar por WhatsApp", blocked: !detail.whatsappAllowed ? "El cliente retiró el permiso de WhatsApp." : null }]
+    : isMail
+      ? [emailChannel, { via: "whatsapp" as const, label: "Enviar por WhatsApp", blocked: !detail.phone ? "El cliente no dejó teléfono." : detail.phoneUnverified ? "El teléfono está sin verificar; confírmalo en la ficha del cliente." : !detail.whatsappAllowed ? "El cliente retiró el permiso de WhatsApp." : null }]
     : [
     // El chat se responde en el chat; WhatsApp y correo quedan como alternativa si dejó esos datos.
     ...(isChat ? [{ via: "chat" as const, label: "Enviar por chat", blocked: null }] : []),
     { via: "whatsapp" as const, label: "Enviar por WhatsApp", blocked: !detail.phone ? "El cliente no dejó teléfono." : detail.phoneUnverified ? "El teléfono llegó por el formulario o el chat y está sin verificar; confírmalo en la ficha del cliente." : !detail.whatsappAllowed ? "El cliente retiró el permiso de WhatsApp." : null },
-    { via: "correo" as const, label: "Enviar por correo", blocked: !detail.email ? "El cliente no dejó correo." : detail.emailUnverified ? "El correo llegó por el formulario o el chat y está sin verificar; confírmalo en la ficha del cliente." : !detail.emailAllowed ? "El cliente retiró el permiso de correo." : null },
+    emailChannel,
   ];
   const hidden = (
     <>
@@ -340,6 +360,7 @@ function Conversation({
             <p className="truncate text-xs text-slate-600">
               {CHANNEL_LABELS[c.channel]}
               {isWa && c.writtenPhone ? ` · escribió desde ${formatPhone(c.writtenPhone)}` : ""}
+              {isMail && c.subject ? ` · «${c.subject}»` : ""}
               {isWa ? "" : detail.phone ? ` · ${formatPhone(detail.phone)}${detail.phoneUnverified ? " (sin verificar)" : ""}` : ""}
               {!isWa && detail.email ? ` · ${detail.email}${detail.emailUnverified ? " (sin verificar)" : ""}` : ""}
             </p>
@@ -408,7 +429,7 @@ function Conversation({
               <li key={item.m.id} className={`relative max-w-[85%] rounded-lg px-3 py-2 text-sm leading-relaxed ${item.m.direction === "entrante" ? "self-start border border-slate-200 bg-surface" : "self-end bg-brand-soft"} ${item.m.reaction ? "mb-3" : ""}`}>
                 {files.get(item.m.id)?.map((a) => (
                   <div key={a.id} className="mb-1.5">
-                    <AttachmentView a={a} />
+                    <AttachmentView a={a} fromEmail={item.m.via === "correo"} />
                   </div>
                 ))}
                 {item.m.kind === "plantilla" && <p className="mb-0.5 text-[11px] font-semibold tracking-wide text-slate-600 uppercase">Plantilla</p>}
@@ -416,10 +437,20 @@ function Conversation({
                 {!(files.has(item.m.id) && /^(Foto|Video|Audio|Nota de voz|Sticker|Documento: .*)$/.test(item.m.body)) && (
                   <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-slate-900">{item.m.body}</p>
                 )}
+                {item.m.fullBody && (
+                  // El correo se muestra sin lo citado de correos anteriores; aquí se ve completo.
+                  <details className="mt-1 text-xs">
+                    <summary className="cursor-pointer text-brand-text">Ver correo completo</summary>
+                    <p className="mt-1 max-h-80 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] border-l-2 border-slate-200 pl-2 text-slate-700">{item.m.fullBody}</p>
+                  </details>
+                )}
                 <p className="mt-1 text-xs text-slate-600">
-                  {item.m.direction === "entrante" ? (c.writtenName ?? detail.contactName).split(" ")[0] : who(item.m.authorId)} · {fechaHora.format(item.m.createdAt)} · {VIA_LABELS[item.m.via]}
-                  {item.m.direction === "saliente" && item.m.via !== "chat" && !isWa ? " (enviado desde su app)" : ""}
+                  {item.m.direction === "entrante" ? (c.writtenName ?? detail.contactName).split(" ")[0] : item.m.sentFrom === "gmail" ? "Enviado desde Gmail" : who(item.m.authorId)} · {fechaHora.format(item.m.createdAt)} · {VIA_LABELS[item.m.via]}
+                  {item.m.direction === "saliente" && item.m.via !== "chat" && !isWa && !item.m.deliveryStatus && !item.m.sentFrom ? " (enviado desde su app)" : ""}
                 </p>
+                {item.m.direction === "saliente" && !isWa && item.m.via === "correo" && item.m.deliveryStatus && (
+                  <DeliveryLine status={item.m.deliveryStatus} error={item.m.deliveryError} at={item.m.deliveryAt} retry={acts.reply ? { messageId: item.m.id, conversationId: c.id, filter, windowOpen: true } : null} />
+                )}
                 {item.m.direction === "saliente" && isWa && <DeliveryLine status={item.m.deliveryStatus} error={item.m.deliveryError} at={item.m.deliveryAt} retry={acts.reply ? { messageId: item.m.id, conversationId: c.id, filter, windowOpen: !!waWindow?.open } : null} />}
                 {item.m.reaction && (
                   <span aria-label={`Reaccionó con ${item.m.reaction}`} className="absolute -bottom-3 left-2 rounded-full border border-slate-200 bg-surface px-1.5 text-sm shadow-sm">
@@ -451,6 +482,7 @@ function Conversation({
             values={{ nombre: detail.contactName, asesor: myName, agencia: agencyName }}
             channels={channels}
             whatsapp={waWindow ? { windowOpen: waWindow.open, templates, simulated: c.simulated, adminHref: role === "admin" ? "/app/configuracion/plantillas-whatsapp" : null } : undefined}
+            gmailDirect={!!gmail}
             opportunityHref={c.opportunityId ? `/app/oportunidades/${c.opportunityId}?siguiente=1#siguiente-paso` : undefined}
             hint={
               c.status === "resuelta"
@@ -461,7 +493,13 @@ function Conversation({
                     : "Tu respuesta sale por el WhatsApp de la agencia y queda aquí con su estado (enviado, entregado, leído)."
                   : isChat
                   ? "Tu respuesta aparece en la ventana del chat del cliente, con tu nombre de pila."
-                  : "El formulario se responde por WhatsApp o correo: se abre tu app con el texto y aquí queda registrado."
+                  : gmail
+                    ? gmail.ok
+                      ? `Por correo, la respuesta sale desde ${gmail.email} con tu firma${isMail ? ", en el mismo hilo de Gmail" : ""}. Por WhatsApp se abre tu app con el texto.`
+                      : "Se perdió la conexión con Gmail: las respuestas por correo quedan como «No se entregó» hasta que un administrador vuelva a conectar en Configuración › Canales."
+                    : isMail
+                      ? "Por correo se abre tu programa de correo con el texto y aquí queda registrado."
+                      : "El formulario se responde por WhatsApp o correo: se abre tu app con el texto y aquí queda registrado."
             }
           />
         ) : (

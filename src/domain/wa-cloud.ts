@@ -220,6 +220,14 @@ export function deliveryErrorMessage(code: string | null): string {
     case "130429":
     case "131056":
       return "Se enviaron demasiados mensajes seguidos. Espera unos minutos y reintenta.";
+    case "gmail_sin_conexion":
+      return "Se perdió la conexión con Gmail. El administrador debe volver a conectarla en Configuración › Canales; después pulsa Reintentar.";
+    case "gmail_sin_configurar":
+      return "Falta configurar la app de Google del CRM. Avísale al administrador.";
+    case "gmail_limite":
+      return "Gmail frenó los envíos por un momento. Espera unos minutos y reintenta.";
+    case "gmail_fallo":
+      return "Gmail no aceptó el correo. Reintenta y, si se repite, avísale al administrador.";
     case "sin_conexion":
       return "WhatsApp no está conectado. Pide al administrador que lo revise en Configuración › Canales.";
     default:

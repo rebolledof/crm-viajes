@@ -1,4 +1,4 @@
-// SPEC-007 parte 1 · Piezas de WhatsApp en la conversación de la bandeja: archivos, reacción,
+// SPEC-007 · Piezas de WhatsApp y correo en la conversación de la bandeja: archivos, reacción,
 // estado del envío (con el motivo cuando no se entregó) y el aviso de la ventana de 24 horas.
 import { Icon } from "@/components/icons";
 import { DELIVERY_LABELS, deliveryErrorMessage, retryIsTemplate, type DeliveryStatus, type WaWindow } from "@/domain/wa-cloud";
@@ -17,9 +17,21 @@ export function sizeLabel(bytes: number | null): string {
 }
 
 /** Foto, audio, video o documento que llegó por WhatsApp. Se abre desde el CRM, con sesión. */
-export function AttachmentView({ a }: { a: AttachmentInfo }) {
+export function AttachmentView({ a, fromEmail = false }: { a: AttachmentInfo; fromEmail?: boolean }) {
   const url = `/app/adjuntos/${a.id}`;
   const label = a.fileName ?? KIND_LABEL[a.kind] ?? "Archivo";
+  if (!a.available && fromEmail) {
+    // Un adjunto de correo muy grande (o de un tipo que no se guarda) se queda en Gmail (RF-711).
+    return (
+      <p className="flex items-center gap-1.5 rounded border border-dashed border-slate-300 px-2 py-1.5 text-xs text-slate-600">
+        <Icon name="paperclip" className="size-3.5 shrink-0" />
+        <span className="[overflow-wrap:anywhere]">
+          {a.sizeBytes ? `Archivo de ${sizeLabel(a.sizeBytes)}: ábrelo en Gmail` : "Archivo que no se guarda en el CRM: ábrelo en Gmail"}
+          {a.fileName ? ` (${a.fileName})` : ""}.
+        </span>
+      </p>
+    );
+  }
   if (!a.available) {
     return (
       <p className="flex items-center gap-1.5 rounded border border-dashed border-slate-300 px-2 py-1.5 text-xs text-slate-600">

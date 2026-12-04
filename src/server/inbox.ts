@@ -28,6 +28,7 @@ import { createOpportunity } from "./opportunities";
 import { currentConsents, logActivity, sendableEmail, sendablePhone } from "./contacts";
 import { AppError, fieldError, pgError, requireIds, rethrowBusiness } from "./errors";
 import { attachmentsFor, sendWhatsApp } from "./whatsapp";
+import { emailDeps, gmailReplies, sendGmailReply } from "./email";
 
 /** Condición "sin responder": abierta y con el plazo vencido (RF-265). */
 const overdue = (now: Date) => and(eq(conversations.status, "abierta"), lt(conversations.replyDueAt, now));
@@ -344,6 +345,7 @@ export async function replyConversation(
   const withdrawn = (ch: string) => consents.some((x) => x.channel === ch && x.purpose === "servicio" && x.status === "retirado");
   let link: string | null = null;
   let failed: string | null = null;
+  let gmailTo: { email: string; agency: string } | null = null;
   if (input.via === "chat") {
     // Responde a quien escribió en la ventana del chat: no depende del teléfono ni del correo.
   } else if (input.via === "whatsapp" && direct) {
@@ -353,14 +355,32 @@ export async function replyConversation(
     if (withdrawn("whatsapp")) throw new AppError("whatsapp_blocked");
     link = whatsappLink(phone, body);
   } else {
-    const email = c.identityStatus === "por_confirmar" ? await pendingReplyEmail(tx, c) : await sendableEmail(tx, agencyId, c.contactId);
+    // SPEC-007 parte 2: un correo que llegó por Gmail se responde a quien lo escribió.
+    const email =
+      c.identityStatus === "por_confirmar"
+        ? await pendingReplyEmail(tx, c)
+        : c.channel === "correo" && c.writtenEmail
+          ? c.writtenEmail
+          : await sendableEmail(tx, agencyId, c.contactId);
     if (withdrawn("correo")) throw new AppError("email_blocked");
     const [agency] = await tx.select({ name: agencies.name }).from(agencies).where(eq(agencies.id, agencyId));
-    link = mailtoLink(email, c.subject ? `Re: ${c.subject}` : `Tu consulta con ${agency?.name ?? "la agencia"}`, body);
+    if (await gmailReplies(tx, agencyId)) {
+      // Con Gmail conectado el correo sale desde el CRM, en el mismo hilo (RF-703): sin enlace.
+      gmailTo = { email, agency: agency?.name ?? "la agencia" };
+    } else {
+      link = mailtoLink(email, c.subject ? `Re: ${c.subject}` : `Tu consulta con ${agency?.name ?? "la agencia"}`, body);
+    }
   }
   try {
     if (direct) {
       ({ failed } = await sendWhatsApp(tx, userId, agencyId, c, input.template ? { templateId: input.template.id, params: input.template.params } : { body }));
+    } else if (gmailTo) {
+      const [row] = await tx
+        .insert(messages)
+        .values({ agencyId, conversationId: id, direction: "saliente", via: "correo", body, authorId: userId, deliveryStatus: "enviando" })
+        .returning({ id: messages.id });
+      const [me] = await tx.select({ email: memberships.email }).from(memberships).where(and(eq(memberships.agencyId, agencyId), eq(memberships.userId, userId)));
+      failed = await sendGmailReply(tx, agencyId, { id: row.id, body }, c, gmailTo.email, { advisor: displayName(me?.email ?? ""), agency: gmailTo.agency }, emailDeps.config(), emailDeps.fetch);
     } else {
       await tx.insert(messages).values({ agencyId, conversationId: id, direction: "saliente", via: input.via, body, authorId: userId });
     }
@@ -398,12 +418,14 @@ export async function retryWhatsAppMessage(tx: Tx, userId: string, agencyId: str
   await requirePermission(tx, userId, agencyId, "crm.write");
   requireIds(messageId);
   const [m] = await tx
-    .select({ conversationId: messages.conversationId, body: messages.body, status: messages.deliveryStatus, templateId: messages.templateId, params: messages.templateParams, direction: messages.direction })
+    .select({ conversationId: messages.conversationId, body: messages.body, status: messages.deliveryStatus, templateId: messages.templateId, params: messages.templateParams, direction: messages.direction, via: messages.via })
     .from(messages)
     .where(and(eq(messages.id, messageId), eq(messages.agencyId, agencyId)));
   if (!m || m.direction !== "saliente" || m.status !== "fallido") throw new AppError("not_found");
   const template = m.templateId ? { id: m.templateId, params: Array.isArray(m.params) ? (m.params as string[]) : [] } : undefined;
-  const r = await replyConversation(tx, userId, agencyId, m.conversationId, { body: m.body, via: "whatsapp", template });
+  // SPEC-007 parte 2: también un correo que Gmail no aceptó.
+  const via: ReplyVia = m.via === "correo" ? "correo" : "whatsapp";
+  const r = await replyConversation(tx, userId, agencyId, m.conversationId, { body: m.body, via, template: via === "whatsapp" ? template : undefined });
   return { ...r, conversationId: m.conversationId };
 }
 

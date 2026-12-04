@@ -7,6 +7,7 @@ import { ROLE_LABELS } from "@/domain/permissions";
 import { FIVE_WORDS, NEXT_UP_GROUP_HINTS, NEXT_UP_GROUP_LABELS, type NextUpGroup } from "@/domain/next-up";
 import { requireActiveAgency } from "@/server/session";
 import { getPreferences } from "@/server/branding";
+import { emailAccount } from "@/server/email";
 import { inboxCounts } from "@/server/inbox";
 import { myNextUp } from "@/server/next-up";
 import { activeMembers, contactChannels } from "@/server/tasks";
@@ -27,8 +28,14 @@ export default async function AppHome({ searchParams }: { searchParams: SearchPa
   const { user, active } = await requireActiveAgency();
   const sp = firstParams(await searchParams);
   const now = new Date();
-  const [next, members, inbox, prefs] = await withUser(getDb(), user, (tx) =>
-    Promise.all([myNextUp(tx, user.id, active.agencyId, now), activeMembers(tx, user.id, active.agencyId), inboxCounts(tx, user.id, active.agencyId, now), getPreferences(tx, user.id)]),
+  const [next, members, inbox, prefs, mail] = await withUser(getDb(), user, (tx) =>
+    Promise.all([
+      myNextUp(tx, user.id, active.agencyId, now),
+      activeMembers(tx, user.id, active.agencyId),
+      inboxCounts(tx, user.id, active.agencyId, now),
+      getPreferences(tx, user.id),
+      emailAccount(tx, active.agencyId),
+    ]),
   );
   const rows = GROUPS.flatMap((g) => next.groups[g]);
   const channels = await withUser(getDb(), user, (tx) => contactChannels(tx, user.id, active.agencyId, rows.map((r) => r.contactId)));
@@ -64,6 +71,16 @@ export default async function AppHome({ searchParams }: { searchParams: SearchPa
             <b>{inbox.unansweredTeam === 1 ? "1 mensaje del equipo sin responder" : `${inbox.unansweredTeam} mensajes del equipo sin responder`}</b>: pasaron el tiempo máximo en horario laboral.
           </span>
           <Link href="/app/bandeja?f=sin_responder" className="rounded border border-red-300 bg-surface px-3 py-1.5 font-medium text-red-800 hover:bg-red-100">Ver en la Bandeja</Link>
+        </div>
+      )}
+      {active.role === "admin" && mail?.status === "sin_conexion" && (
+        // SPEC-007 parte 2 (AC-708): sin conexión no llegan correos ni salen respuestas.
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-900">
+          <Icon name="mail" className="size-5" />
+          <span className="min-w-0 flex-1">
+            <b>Se perdió la conexión con Gmail: vuelve a conectar.</b> No están llegando correos de {mail.email} y las respuestas por correo no salen.
+          </span>
+          <Link href="/app/configuracion/canales#correo" className="rounded border border-red-300 bg-surface px-3 py-1.5 font-medium text-red-800 hover:bg-red-100">Ir a Canales</Link>
         </div>
       )}
       {!prefs.hideWordGuide && <WordGuide />}

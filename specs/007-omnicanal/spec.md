@@ -1,6 +1,6 @@
 # SPEC-007 Omnicanal: WhatsApp y correo de Gmail dentro de la bandeja
 
-- Estado: **Aprobada por Felipe** (4 dic 2026, "Aprobada, empieza con el simulador", con las 4 decisiones recomendadas). Parte 1 implementada el 4 dic 2026.
+- Estado: **Aprobada por Felipe** (4 dic 2026, "Aprobada, empieza con el simulador", con las 4 decisiones recomendadas). Parte 1 implementada el 4 dic 2026; parte 2 (Gmail) implementada el 4 dic 2026.
 - Notas de la parte 1: en el simulador los archivos pesan hasta 2,5 MB (límite de las acciones del servidor); "Borrar datos del simulador" conserva a los clientes de prueba que tienen una cotización (las cotizaciones no se borran) y les quita sus mensajes; "Simular que pasaron 24 horas" es solo del administrador. ADR 0005.
 - Propietario: Felipe
 - Sprint: S05 (fase A MVP piloto), antes del piloto con la agencia.

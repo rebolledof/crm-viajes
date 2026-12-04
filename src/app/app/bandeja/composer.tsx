@@ -29,6 +29,7 @@ export function Composer({
   hint,
   opportunityHref,
   whatsapp,
+  gmailDirect = false,
 }: {
   conversationId: string;
   filter: string;
@@ -39,6 +40,8 @@ export function Composer({
   /** Viaje de la conversación, para el aviso de programar el siguiente paso (SPEC-006 parte A). */
   opportunityHref?: string;
   whatsapp?: WhatsAppProps;
+  /** SPEC-007 parte 2: el correo sale desde el CRM por Gmail (no se abre el programa de correo). */
+  gmailDirect?: boolean;
 }) {
   const [state, action, pending] = useActionState<ReplyState, FormData>(replyAction, {});
   const [text, setText] = useState("");
@@ -172,7 +175,9 @@ export function Composer({
       )}
       {state.sent && state.direct && !state.failedReason && (
         <Notice tone="ok">
-          {whatsapp?.simulated ? "Enviado al celular del simulador." : "Enviado por WhatsApp."} Debajo del mensaje ves si se entregó y si lo leyó.
+          {state.via === "correo"
+            ? "Enviado por correo desde el Gmail de la agencia, con tu firma."
+            : `${whatsapp?.simulated ? "Enviado al celular del simulador." : "Enviado por WhatsApp."} Debajo del mensaje ves si se entregó y si lo leyó.`}
         </Notice>
       )}
       {state.sent && state.via === "chat" && (
@@ -231,7 +236,7 @@ export function Composer({
             }`}
           >
             <Icon name={c.via === "whatsapp" ? "message" : c.via === "chat" ? "send" : "mail"} className="size-4" />
-            {pending ? (c.via === "chat" || whatsapp ? "Enviando…" : "Registrando…") : useTpl ? "Enviar plantilla por WhatsApp" : c.label}
+            {pending ? (c.via === "chat" || whatsapp || (c.via === "correo" && gmailDirect) ? "Enviando…" : "Registrando…") : useTpl ? "Enviar plantilla por WhatsApp" : c.label}
           </button>
         ))}
       </div>

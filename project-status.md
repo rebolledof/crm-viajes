@@ -4,7 +4,7 @@
 
 ## Hecho
 
-- 4 dic 2026: SPEC-007 Omnicanal aprobada por Felipe. Parte 1 (simulador de WhatsApp y WhatsApp en la bandeja) en código en la rama `claude/project-thread-8i3u9b` (PR #13): migración `20261206000000_whatsapp.sql` aplicada solo en PostgreSQL local; Felipe la pega en `crm-viajes-pruebas`. Siguen la parte 2 (Gmail, necesita la app de Google de Felipe en modo personal) y la parte 3 (número de prueba de Meta).
+- 4 dic 2026: SPEC-007 Omnicanal aprobada por Felipe. Parte 1 (simulador de WhatsApp y WhatsApp en la bandeja) en código en la rama `claude/project-thread-8i3u9b` (PR #13): migración `20261206000000_whatsapp.sql` aplicada solo en PostgreSQL local; Felipe la pega en `crm-viajes-pruebas`. Felipe aplicó esa migración en pruebas y probó WhatsApp ("va bien"). Parte 2 (correo con Gmail) en código en la misma rama: migración `20261207000000_gmail.sql` aplicada solo en PostgreSQL local; para usarla Felipe pega la migración en pruebas, crea la app de Google en modo personal con la cuenta del piloto y pone en Vercel `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GMAIL_TOKEN_KEY` y `CRON_SECRET` (guía en los archivos del proyecto). Sigue la parte 3 (número de prueba de Meta).
 - 3 dic 2026: SPEC-005 (contactos unidos: aviso, confirmar, separar y ficha) y SPEC-006 (Lo que sigue: A saludo hecho al responder, B Mi día y cinco palabras, C ficha del cliente) aprobadas por Felipe. Parte A de SPEC-006 y SPEC-005 en el PR #12 (rama `claude/project-thread-lb4mjh`), probadas por otro modelo. Parte B (Mi día "Lo que sigue" y las cinco palabras) en el PR #12, probada por otro modelo. Parte C (ficha del cliente con lo que sigue y línea de tiempo) en el PR #12, probada por otro modelo. Migraciones `20261203000000_saludo_hecho_al_responder.sql`, `20261204000000_contactos_unidos.sql` y `20261205000000_lo_que_sigue.sql` aplicadas solo en PostgreSQL local; Felipe las pega en `crm-viajes-pruebas`.
 - Plan acelerado y tablero de control (https://claude.ai/artifact/FQcdn8dR5iGm41nWQQVmUf).
 - Documentación SDD base, SPEC-000 ajustada con la entrevista de la agencia y ADR 0001 aceptado.
@@ -65,7 +65,7 @@
 
 ## Pendiente
 
-- SPEC-007 Omnicanal (WhatsApp con simulador y Meta, correo con Gmail): borrador del 4 dic 2026 esperando la aprobación de Felipe y sus 4 decisiones. Reemplaza la parte 3 de SPEC-003 (T-028).
+- SPEC-007 Omnicanal (WhatsApp con simulador y Meta, correo con Gmail): aprobada el 4 dic 2026; partes 1 y 2 en el PR #13, parte 3 pendiente. Reemplaza la parte 3 de SPEC-003 (T-028).
 - S04: Felipe aplica `20261111000000_cotizacion_pdf.sql` en pruebas, prueba la parte 4 y se fusiona; Felipe consigue una o dos cotizaciones reales sin datos del cliente (T-026) y confirma si el IVA como ítem manual le sirve al piloto.
 - Antes del piloto: conectar un servicio de correo propio (SMTP) en Supabase; el correo incluido solo envía unos 2 por hora y bloqueó el registro y la recuperación de contraseña el 31 oct.
 - Antes del piloto con datos reales: pasar Supabase y Vercel a planes Pro (el plan Hobby de Vercel no permite uso comercial y el gratuito de Supabase no tiene copias).

@@ -306,6 +306,8 @@ export const conversations = pgTable("conversations", {
   /** SPEC-007: conversación del simulador de WhatsApp. */
   simulated: boolean("simulated").notNull().default(false),
   waUserId: text("wa_user_id"),
+  /** SPEC-007 parte 2: hilo de Gmail de la conversación. */
+  emailThreadId: text("email_thread_id"),
 });
 
 export const contactOtherNames = pgTable("contact_other_names", {
@@ -336,10 +338,30 @@ export const messages = pgTable("messages", {
   reaction: text("reaction"),
   templateId: uuid("template_id"),
   templateParams: jsonb("template_params").$type<string[]>(),
+  // SPEC-007 parte 2: correo con Gmail.
+  emailHeaderId: text("email_header_id"),
+  fullBody: text("full_body"),
+  sentFrom: text("sent_from").$type<"crm" | "gmail">(),
 });
 
 export type MessageKind = "texto" | "imagen" | "audio" | "video" | "documento" | "sticker" | "ubicacion" | "contacto" | "plantilla" | "otro";
 export type DeliveryStatus = "enviando" | "enviado" | "entregado" | "leido" | "fallido";
+
+// SPEC-007 parte 2 · Cuenta de Gmail de la agencia. token_cipher no se lee desde la aplicación.
+export const emailAccounts = pgTable("email_accounts", {
+  agencyId: uuid("agency_id").primaryKey(),
+  email: text("email").notNull(),
+  tokenCipher: text("token_cipher"),
+  status: text("status").$type<"funcionando" | "sin_conexion" | "desconectada">().notNull().default("funcionando"),
+  lastError: text("last_error"),
+  historyId: text("history_id"),
+  labelOnly: boolean("label_only").notNull().default(false),
+  crmLabelId: text("crm_label_id"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  connectedBy: uuid("connected_by"),
+  lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // SPEC-007 · WhatsApp en la bandeja.
 export const whatsappAccounts = pgTable("whatsapp_accounts", {
@@ -536,6 +558,7 @@ export const schemaTables = {
   whatsapp_accounts: whatsappAccounts,
   whatsapp_templates: whatsappTemplates,
   message_attachments: messageAttachments,
+  email_accounts: emailAccounts,
   agencies,
   memberships,
   invitations,

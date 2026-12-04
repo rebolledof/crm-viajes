@@ -65,6 +65,13 @@ export const ERROR_MESSAGES = {
   file_too_big: "El archivo pesa más de 2,5 MB. En el simulador usa uno más liviano.",
   file_type: "Ese tipo de archivo no se puede enviar por WhatsApp. Usa una foto (JPG o PNG), un audio, un video MP4, un PDF, Word o Excel.",
   whatsapp_not_connected: "WhatsApp no está conectado en esta agencia. El administrador lo enciende en Configuración › Canales.",
+  gmail_no_configurado: "Falta configurar la app de Google del CRM (ID y secreto de cliente en Vercel). Sigue la guía de Gmail y vuelve a intentarlo.",
+  gmail_cancelado: "No se conectó Gmail porque no se aceptó el permiso en Google. Pulsa «Conectar Gmail» otra vez y acepta leer y enviar correos.",
+  gmail_permisos: "Google no dio todos los permisos. Vuelve a conectar y deja marcadas las casillas de leer y enviar correos.",
+  gmail_otra_cuenta: "Esa cuenta de Google no es la de la app del CRM. En modo personal solo se puede conectar la cuenta que creó la app.",
+  gmail_vencido: "El intento de conexión venció o se hizo en otra pestaña. Pulsa «Conectar Gmail» otra vez desde Canales.",
+  gmail_fallo_revision: "No se pudo revisar Gmail ahora. Si la tarjeta de Correo dice que se perdió la conexión, vuelve a conectar; si no, inténtalo en un minuto.",
+  gmail_fallo_conexion: "Google no respondió bien al conectar. Espera un momento y vuelve a intentarlo.",
   quote_draft_exists: "Otra persona acaba de crear la versión nueva de esta cotización. Recarga la página para abrirla.",
 } as const;
 

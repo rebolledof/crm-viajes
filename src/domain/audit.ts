@@ -304,6 +304,13 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
       return { text: `Editó la plantilla de WhatsApp ${q(str(c.name), "")}`.trim(), details: [] };
     case "whatsapp_template.deleted":
       return { text: `Borró la plantilla de WhatsApp ${q(str(c.name), "")}`.trim(), details: [] };
+    // SPEC-007 parte 2: correo con Gmail.
+    case "email.connected":
+      return { text: `Conectó el correo de Gmail ${q(str(c.email), "de la agencia")}`, details: [] };
+    case "email.disconnected":
+      return { text: `Desconectó el correo de Gmail ${q(str(c.email), "de la agencia")}`, details: [] };
+    case "email.label_only":
+      return { text: c.labelOnly ? "Hizo que solo lleguen a la bandeja los correos con la etiqueta CRM" : "Hizo que lleguen a la bandeja todos los correos de la bandeja de entrada", details: [] };
     case "whatsapp_template.reviewed":
       return { text: `${c.status === "rechazada" ? "Rechazó" : "Aprobó"} en el simulador la plantilla de WhatsApp ${q(str(c.name), "")}`.trim(), details: [] };
   }
