@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ActionForm, Input, Select } from "@/components/form";
 import { Card, Chip, Field, Notice, PageHeader, buttonClass, linkButtonClass, secondaryButtonClass } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import { stagePath } from "@/domain/guide";
 import { getDb, withUser } from "@/db/client";
 import { can } from "@/domain/permissions";
 import { TRIP_STATE_LABELS } from "@/domain/pipeline";
@@ -14,10 +13,11 @@ import { contactIdentity } from "@/server/identity";
 import { requireActiveAgency } from "@/server/session";
 import { activeMembers, contactChannels } from "@/server/tasks";
 import { recordConsentAction, verifyContactPointAction } from "../../crm-actions";
-import { Flash, NewTaskForm, TaskItem, describeActivity, fechaHora, loadOr404, memberName, type SearchParams } from "../../crm-ui";
+import { Flash, NewTaskForm, TaskItem, fechaHora, loadOr404, memberName, type SearchParams } from "../../crm-ui";
 import { WhatsappButton } from "../whatsapp-button";
-import { StagePath } from "../../stage-path";
-import { listStages } from "@/server/opportunities";
+import { contactNextUp, contactTimeline, TIMELINE_PAGE } from "@/server/timeline";
+import { createQuoteAction } from "../../quote-actions";
+import { NextStepStrip, Timeline } from "./next-step";
 
 const CHANNEL_LABELS = { whatsapp: "WhatsApp", correo: "Correo", telefono: "Teléfono" } as const;
 const fecha = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" });
@@ -27,42 +27,44 @@ export default async function ContactoPage({ params, searchParams }: { params: P
   const { user, active } = await requireActiveAgency();
   const { id } = await params;
   const sp = firstParams(await searchParams);
-  const [detail, members, draft, channels, stages, identity] = await loadOr404(id, () =>
+  // "Ver más" en la línea de tiempo: 50 más cada vez (alcance 13).
+  const pages = Math.min(Math.max(Number.parseInt(sp.mas ?? "1", 10) || 1, 1), 20);
+  const now = new Date();
+  const [detail, members, draft, channels, identity, next, timeline] = await loadOr404(id, () =>
     withUser(getDb(), user, (tx) =>
       Promise.all([
         getContactDetail(tx, user.id, active.agencyId, id),
         activeMembers(tx, user.id, active.agencyId),
         whatsappDraft(tx, active.agencyId, id),
         contactChannels(tx, user.id, active.agencyId, [id]),
-        listStages(tx, user.id, active.agencyId),
         contactIdentity(tx, active.agencyId, id),
+        contactNextUp(tx, user.id, active.agencyId, id, now),
+        contactTimeline(tx, user.id, active.agencyId, id, TIMELINE_PAGE * pages),
       ]),
     ),
   );
   const c = detail.contact;
   const canWrite = can(active.role, "crm.write");
-  const now = new Date();
   const back = `/app/contactos/${c.id}`;
   const preferredPhone = detail.phones[0];
   const openOpps = detail.opportunities.filter((o) => o.stageKind === "abierta").map((o) => ({ id: o.id, label: `${o.destination || "Sin destino"} · ${o.stageName}` }));
   const oppLabel = new Map(detail.opportunities.map((o) => [o.id, o.destination || "Sin destino"]));
-  // El viaje en curso es la oportunidad abierta que se movió más recientemente.
   const current = detail.opportunities.find((o) => o.stageKind === "abierta");
-  const path = current ? stagePath(stages.map((s) => ({ id: s.id, name: s.name, kind: s.kind })), { stageId: current.stageId, kind: current.stageKind }) : null;
-  const goal = current ? stages.find((s) => s.id === current.stageId)?.goal : null;
   // SPEC-005 (alcance 8): de dónde llegó cada dato sin verificar y por qué se unió cada mensaje.
   const origin = (conversationId: string | null) => {
     const src = conversationId ? identity.sources.get(conversationId) : undefined;
     return src ? `Llegó por ${src.channel === "chat" ? "el chat" : "el formulario"} el ${fecha.format(src.createdAt)}, escrito por ${src.writtenName}` : null;
   };
-  const joinedBy = (data: Record<string, unknown>) => {
-    const src = typeof data.conversacion === "string" ? identity.sources.get(data.conversacion) : undefined;
-    if (!src?.matchedBy) return null;
-    return src.matchedBy === "telefono" && src.writtenPhone ? `Se unió por el teléfono terminado en ${src.writtenPhone.slice(-4)}` : src.writtenEmail ? `Se unió por el correo ${src.writtenEmail}` : null;
-  };
+  const joinNotes: Record<string, string> = {};
+  for (const [convId, src] of identity.sources) {
+    if (!src.matchedBy) continue;
+    const note = src.matchedBy === "telefono" && src.writtenPhone ? `Se unió por el teléfono terminado en ${src.writtenPhone.slice(-4)}` : src.writtenEmail ? `Se unió por el correo ${src.writtenEmail}` : null;
+    if (note) joinNotes[convId] = note;
+  }
 
   const taskList = (
     <Card
+      id="pendientes"
       title={`Tareas abiertas (${detail.openTasks.length})`}
       icon="check"
       bodyClassName="px-4"
@@ -95,7 +97,7 @@ export default async function ContactoPage({ params, searchParams }: { params: P
         </ul>
       )}
       {canWrite && (
-        <details id="nueva-tarea" className="border-t border-slate-100 py-3" open={detail.openTasks.length === 0 && !!current}>
+        <details id="nueva-tarea" className="border-t border-slate-100 py-3" open={sp.tarea === "1" || (detail.openTasks.length === 0 && !!current)}>
           <summary className="cursor-pointer text-sm font-semibold text-brand-text">
             <Icon name="plus" className="mr-1 inline size-4 align-[-3px]" />
             Nueva tarea
@@ -141,27 +143,19 @@ export default async function ContactoPage({ params, searchParams }: { params: P
         </div>
       )}
 
-      {current && path && (
-        <Card
-          title={<>Viaje en curso: <Link href={`/app/oportunidades/${current.id}`} className="text-brand-text hover:underline">{current.destination || "Destino sin definir"}</Link></>}
-          icon="plane"
-          bodyClassName="p-4 flex flex-col gap-3"
-        >
-          <StagePath items={path} compact />
-          <p className="text-sm text-slate-700">
-            Etapa actual: <strong>{current.stageName}</strong>
-            {goal && <> · Meta: {goal}</>}
-          </p>
-        </Card>
-      )}
+      <NextStepStrip name={c.fullName} main={next.main} more={next.more} me={user.id} role={active.role} members={members} back={back} canWrite={canWrite} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-4">
           {taskList}
 
+          <Timeline entries={timeline.entries} hasMore={timeline.hasMore} members={members} moreHref={`${back}?mas=${pages + 1}#linea-de-tiempo`} clientName={c.fullName} joinNotes={joinNotes} />
+        </div>
+
+        <div className="flex flex-col gap-4">
           <Card
             title={`Viajes (${detail.opportunities.length})`}
-            icon="kanban"
+            icon="plane"
             actions={canWrite && <Link href={`/app/oportunidades/nueva?contactId=${c.id}`} className={linkButtonClass}>Nuevo viaje</Link>}
           >
             {detail.opportunities.length === 0 ? (
@@ -169,34 +163,26 @@ export default async function ContactoPage({ params, searchParams }: { params: P
             ) : (
               <ul className="flex flex-col">
                 {detail.opportunities.map((o) => (
-                  <li key={o.id} className="flex flex-wrap items-center gap-2 border-b border-slate-100 py-2 text-sm last:border-b-0">
-                    <Link href={`/app/oportunidades/${o.id}`} className="font-medium text-brand-text hover:underline">{o.destination || "Sin destino"}</Link>
-                    <Chip tone={o.stageKind === "ganada" ? "green" : o.stageKind === "perdida" ? "red" : "brand"}>{o.stageName}</Chip>
-                    <span className="text-slate-600">{TRIP_STATE_LABELS[o.stageKind]} · {memberName(members, o.ownerId)}</span>
+                  <li key={o.id} className="flex flex-col gap-1.5 border-b border-slate-100 py-2 text-sm last:border-b-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/app/oportunidades/${o.id}`} className="font-medium text-brand-text hover:underline">{o.destination || "Sin destino"}</Link>
+                      <Chip tone={o.stageKind === "ganada" ? "green" : o.stageKind === "perdida" ? "red" : "brand"}>{o.stageName}</Chip>
+                    </div>
+                    <span className="text-xs text-slate-600">{TRIP_STATE_LABELS[o.stageKind]} · {memberName(members, o.ownerId)}</span>
+                    {o.stageKind === "abierta" && can(active.role, "quotes.write") && (
+                      <form action={createQuoteAction}>
+                        <input type="hidden" name="opportunityId" value={o.id} />
+                        <button className={`${secondaryButtonClass} w-full justify-center sm:w-auto`}>
+                          <Icon name="plus" className="size-4" /> Nueva cotización
+                        </button>
+                      </form>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
           </Card>
 
-          <Card title="Historial" icon="clock">
-            {detail.history.length === 0 ? (
-              <Notice>Sin actividad todavía. Aquí aparecerá cada tarea, cambio de etapa y mensaje.</Notice>
-            ) : (
-              <ol className="flex flex-col text-sm">
-                {detail.history.map((h) => (
-                  <li key={h.id} className="border-l-2 border-brand-line py-1.5 pl-3">
-                    <span className="text-xs text-slate-500">{fechaHora.format(h.createdAt)} · {memberName(members, h.actorId)}</span>
-                    <p className="text-slate-800">{describeActivity(h.kind, h.data, members)}</p>
-                    {h.kind === "bandeja.recibido" && joinedBy(h.data) && <p className="text-xs text-amber-900">{joinedBy(h.data)}</p>}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Card>
-        </div>
-
-        <div className="flex flex-col gap-4">
           <Card title="Datos" icon="note">
             <ul className="flex flex-col gap-1 text-sm text-slate-700">
               {detail.phones.map((p) => (

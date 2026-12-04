@@ -26,6 +26,9 @@
 - H-6 (baja): ocultar el recuadro no muestra un aviso; el cambio se ve en la pantalla. Anotado.
 - Pruebas extra del probador: `tests/unit/lo-que-sigue-b-qa.test.ts` y `tests/integration/lo-que-sigue-b-qa.test.ts`.
 
-## Parte C
+## Parte C · Ficha del cliente: lo que sigue y línea de tiempo
 
-Se detalla al empezar.
+- Reglas puras en `src/domain/timeline.ts`: etiqueta de cada actividad con las cinco palabras, a dónde lleva ("Ver") y el orden (lo más reciente arriba, estable con la misma hora). Las actividades `bandeja.recibido` y `bandeja.respuesta` no se repiten porque ya salen como mensaje.
+- Servidor `src/server/timeline.ts`: `contactNextUp` usa `collectNextUp` con todo lo del cliente, sea de quien sea (RF-606), y la misma regla de Mi día; `contactTimeline` junta actividades, mensajes escritos y respuestas, y cotizaciones enviadas, aceptadas o rechazadas. De la cotización solo sale el total de venta (RF-607). Un cliente de otra agencia da `not_found`. De a 50; "Ver más" pide 50 más (hasta 1000).
+- Pantalla `src/app/app/contactos/[id]/page.tsx` y `next-step.tsx`: franja "Lo que sigue con <nombre>: <acción>" debajo del aviso de mensajes por confirmar. Para una tarea: "Hecho" pide qué pasó y la completa, "Cambiar la fecha" y "Programar otra tarea". Para un mensaje, cotización o viaje: "Hecho: responder/revisar la cotización/programar" lleva a donde se hace y "Cambiar: programar una tarea". Sin nada: "Nada pendiente con <nombre>" con "Programar una tarea", que abre "Nueva tarea". La tarjeta "Viaje en curso" con la barra de etapas se quita (la franja la reemplaza); "Viajes" pasa a la columna derecha con "Nueva cotización" en los viajes abiertos. "Historial" pasa a "Línea de tiempo" y conserva "Se unió por…" de SPEC-005 debajo de cada mensaje que escribió la persona.
+- Pruebas: `tests/integration/ficha-lo-que-sigue.test.ts` (AC-620 a AC-623, RF-606, RF-607 y "Ver más") y `tests/unit/linea-de-tiempo.test.ts`. AC-624 en el navegador: escritorio y 375 px, "Hecho" y "Programar una tarea" con teclado (capturas en `diseno/implementado/ficha/`).
