@@ -64,6 +64,7 @@
 
 ## Pendiente
 
+- SPEC-007 Omnicanal (WhatsApp con simulador y Meta, correo con Gmail): borrador del 4 dic 2026 esperando la aprobación de Felipe y sus 4 decisiones. Reemplaza la parte 3 de SPEC-003 (T-028).
 - S04: Felipe aplica `20261111000000_cotizacion_pdf.sql` en pruebas, prueba la parte 4 y se fusiona; Felipe consigue una o dos cotizaciones reales sin datos del cliente (T-026) y confirma si el IVA como ítem manual le sirve al piloto.
 - Antes del piloto: conectar un servicio de correo propio (SMTP) en Supabase; el correo incluido solo envía unos 2 por hora y bloqueó el registro y la recuperación de contraseña el 31 oct.
 - Antes del piloto con datos reales: pasar Supabase y Vercel a planes Pro (el plan Hobby de Vercel no permite uso comercial y el gratuito de Supabase no tiene copias).
