@@ -61,7 +61,9 @@ export function Simulator({
   const load = useCallback(
     async (id: string) => {
       try {
-        const res = await fetch(`/app/simulador/hilo?c=${encodeURIComponent(id)}&leer=${document.visibilityState === "visible" ? 1 : 0}`, { cache: "no-store" });
+        // Solo se marcan leídas (POST) cuando la pestaña está a la vista; si no, solo se lee (GET).
+        const visible = document.visibilityState === "visible";
+        const res = await fetch(`/app/simulador/hilo?c=${encodeURIComponent(id)}`, { method: visible ? "POST" : "GET", cache: "no-store" });
         const data = await res.json();
         if (!res.ok) {
           setLoadError(data.error ?? "No se pudieron cargar los mensajes. Recarga la página.");
@@ -151,7 +153,7 @@ export function Simulator({
             <span className="block truncate text-xs text-slate-300">{client ? `Tú eres ${client.name}` : "Cliente nuevo"}</span>
           </span>
         </header>
-        <div className="flex h-[26rem] flex-col gap-2 overflow-y-auto bg-stone-100 px-3 py-3" aria-live="polite">
+        <div className="flex h-[min(26rem,calc(100dvh-20rem))] min-h-48 flex-col gap-2 overflow-y-auto bg-stone-100 px-3 py-3" aria-live="polite">
           {selected === NEW ? (
             <p className="m-auto max-w-[16rem] text-center text-sm text-slate-600">Escribe tu nombre y un teléfono inventado, y manda el primer mensaje como si fueras un cliente nuevo.</p>
           ) : !shown ? (
@@ -162,7 +164,7 @@ export function Simulator({
             shown.messages.map((m) => {
               const mine = m.direction === "entrante"; // Lo que escribió el cliente (tú).
               return (
-                <div key={m.id} className={`relative max-w-[85%] rounded-lg px-2.5 py-1.5 text-sm shadow-sm ${mine ? "self-end bg-emerald-100" : "self-start bg-white"} ${m.reaction ? "mb-3" : ""}`}>
+                <div key={m.id} className={`relative max-w-[85%] rounded-lg px-2.5 py-1.5 text-sm shadow-sm ${mine ? "self-end bg-sky-100" : "self-start bg-white"} ${m.reaction ? "mb-3" : ""}`}>
                   {m.attachment && (
                     <a href={`/app/adjuntos/${m.attachment.id}`} target="_blank" rel="noopener noreferrer" className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-700 underline">
                       <Icon name="paperclip" className="size-3.5" /> {m.attachment.name ?? m.attachment.kind}
@@ -238,7 +240,7 @@ export function Simulator({
               aria-invalid={err("simText") ? true : undefined}
               className={`min-h-9 flex-1 resize-none rounded-2xl px-3 py-1.5 text-sm text-slate-900 ${err("simText") ? "bg-red-50 outline-2 outline-red-500" : "bg-white"}`}
             />
-            <button disabled={pending} aria-label="Enviar" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50">
+            <button disabled={pending} aria-label="Enviar" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50">
               <Icon name="send" className="size-4" />
             </button>
           </div>

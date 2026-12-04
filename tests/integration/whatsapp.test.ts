@@ -9,8 +9,9 @@ import { inboundValue, statusValue, webhookBody } from "../../src/domain/wa-clou
 import { acceptInvitation, createAgency, createInvitation } from "../../src/server/agencies";
 import { createContact } from "../../src/server/contacts";
 import { AppError, pgError } from "../../src/server/errors";
-import { createConversationOpportunity, getConversation, listConversations, replyConversation, resolveConversation } from "../../src/server/inbox";
+import { createConversationOpportunity, getConversation, listConversations, replyConversation, resolveConversation, retryWhatsAppMessage } from "../../src/server/inbox";
 import {
+  latestWhatsAppConversation,
   attachmentFile,
   contactDocuments,
   createTemplate,
@@ -300,9 +301,40 @@ describe("responder por WhatsApp: ventana de 24 horas, plantillas y estados (AC-
     const a = await newAgency("WA sin conexión");
     const r = await sim(a, a.ana);
     await as(t.db, a.admin, (tx) => setWhatsAppMode(tx, a.admin.id, a.id, "apagado"));
-    await as(t.db, a.ana, (tx) => replyConversation(tx, a.ana.id, a.id, r.conversationId, { body: "Hola", via: "whatsapp" }));
+    const res = await as(t.db, a.ana, (tx) => replyConversation(tx, a.ana.id, a.id, r.conversationId, { body: "Hola", via: "whatsapp" }));
+    // H-1 de la prueba independiente: la pantalla se entera de que no salió.
+    expect(res.failed).toBe("sin_conexion");
     const out = (await msgs(r.conversationId)).find((m) => m.direction === "saliente")!;
     expect(out).toMatchObject({ body: "Hola", deliveryStatus: "fallido", deliveryError: "sin_conexion" });
+  });
+
+  it("AC-722: 'Reintentar' envía otra vez el mismo texto como mensaje nuevo; pasadas 24 horas pide plantilla", async () => {
+    const a = await newAgency("WA reintento");
+    const r = await sim(a, a.ana);
+    await as(t.db, a.admin, (tx) => setWhatsAppMode(tx, a.admin.id, a.id, "apagado"));
+    await as(t.db, a.ana, (tx) => replyConversation(tx, a.ana.id, a.id, r.conversationId, { body: "Te paso precios", via: "whatsapp" }));
+    const failed = (await msgs(r.conversationId)).find((m) => m.deliveryStatus === "fallido")!;
+    await as(t.db, a.admin, (tx) => setWhatsAppMode(tx, a.admin.id, a.id, "simulador"));
+    const again = await as(t.db, a.ana, (tx) => retryWhatsAppMessage(tx, a.ana.id, a.id, failed.id));
+    expect(again.failed).toBeNull();
+    const out = (await msgs(r.conversationId)).filter((m) => m.direction === "saliente");
+    expect(out.map((m) => [m.body, m.deliveryStatus])).toEqual([["Te paso precios", "fallido"], ["Te paso precios", "entregado"]]);
+    // Un mensaje entregado no se reintenta; Lectura no reintenta.
+    await expectCode(as(t.db, a.ana, (tx) => retryWhatsAppMessage(tx, a.ana.id, a.id, out[1].id)), "not_found");
+    await expectCode(as(t.db, a.lectura, (tx) => retryWhatsAppMessage(tx, a.lectura.id, a.id, failed.id)), "permission_denied");
+    // Pasadas 24 horas, el texto libre ya no sale: hay que elegir plantilla.
+    await as(t.db, a.admin, (tx) => simulateWindowEnd(tx, a.admin.id, a.id, r.conversationId));
+    await expectCode(as(t.db, a.ana, (tx) => retryWhatsAppMessage(tx, a.ana.id, a.id, failed.id)), "whatsapp_window_closed");
+  });
+
+  it("AC-724: el botón WhatsApp de la ficha abre la conversación de WhatsApp del cliente (si tiene)", async () => {
+    const a = await newAgency("WA ficha");
+    const r = await sim(a, a.ana);
+    expect(await as(t.db, a.ana, (tx) => latestWhatsAppConversation(tx, a.id, r.contactId))).toBe(r.conversationId);
+    const other = await as(t.db, a.ana, (tx) => createContact(tx, a.ana.id, a.id, { fullName: "Sin WhatsApp", phones: [{ raw: "300 555 0777" }], emails: [] }));
+    expect(await as(t.db, a.ana, (tx) => latestWhatsAppConversation(tx, a.id, other))).toBeNull();
+    const b = await newAgency("WA ficha B");
+    expect(await as(t.db, b.admin, (tx) => latestWhatsAppConversation(tx, b.id, r.contactId))).toBeNull();
   });
 
   it("una conversación de WhatsApp se responde solo por WhatsApp, y una del formulario sigue abriendo wa.me", async () => {

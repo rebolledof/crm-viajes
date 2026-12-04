@@ -122,7 +122,16 @@ export default async function ContactoPage({ params, searchParams }: { params: P
       <PageHeader
         icon="users"
         eyebrow={<Link href="/app/contactos" className={linkButtonClass}>Clientes</Link>}
-        title={c.fullName}
+        title={
+          c.simulated ? (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              {c.fullName}
+              <span title="Cliente de prueba del simulador de WhatsApp" className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase">Simulado</span>
+            </span>
+          ) : (
+            c.fullName
+          )
+        }
         actions={canWrite && <Link href={`${back}/editar`} className={secondaryButtonClass}>Editar cliente</Link>}
       >
         <p className="text-sm text-slate-600">

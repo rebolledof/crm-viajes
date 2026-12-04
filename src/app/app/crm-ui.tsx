@@ -85,6 +85,7 @@ const OK_MESSAGES: Record<string, string> = {
   simulador_encendido: "Simulador de WhatsApp encendido. Ábrelo y escribe como si fueras un cliente: el mensaje llega a la bandeja.",
   whatsapp_apagado: "WhatsApp apagado. Los mensajes que ya llegaron siguen en la bandeja.",
   ventana_simulada: "Listo: se simuló que pasaron 24 horas desde el último mensaje del cliente. Ahora WhatsApp solo deja responder con una plantilla aprobada.",
+  reintento_enviado: "Mensaje enviado otra vez por WhatsApp. Debajo ves si se entregó.",
   plantilla_creada: "Plantilla creada. Ya aparece en la bandeja cuando pasan 24 horas sin mensajes del cliente.",
   plantilla_guardada: "Plantilla guardada.",
   plantilla_borrada: "Plantilla borrada. Los mensajes que ya se enviaron con ella no cambian.",

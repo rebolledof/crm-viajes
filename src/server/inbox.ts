@@ -308,6 +308,8 @@ export type ReplyVia = "whatsapp" | "correo" | "chat";
 
 export type ReplyResult = {
   link: string | null;
+  /** SPEC-007: la respuesta por WhatsApp quedó registrada pero no se entregó (código del motivo). */
+  failed?: string | null;
   /** Tareas que se marcaron hechas solas al responder (SPEC-006 parte A). */
   doneTasks: string[];
   /** El viaje sigue abierto y se quedó sin tareas: hay que programar el siguiente paso. */
@@ -341,6 +343,7 @@ export async function replyConversation(
   const consents = await currentConsents(tx, c.contactId);
   const withdrawn = (ch: string) => consents.some((x) => x.channel === ch && x.purpose === "servicio" && x.status === "retirado");
   let link: string | null = null;
+  let failed: string | null = null;
   if (input.via === "chat") {
     // Responde a quien escribió en la ventana del chat: no depende del teléfono ni del correo.
   } else if (input.via === "whatsapp" && direct) {
@@ -357,7 +360,7 @@ export async function replyConversation(
   }
   try {
     if (direct) {
-      await sendWhatsApp(tx, userId, agencyId, c, input.template ? { templateId: input.template.id, params: input.template.params } : { body });
+      ({ failed } = await sendWhatsApp(tx, userId, agencyId, c, input.template ? { templateId: input.template.id, params: input.template.params } : { body }));
     } else {
       await tx.insert(messages).values({ agencyId, conversationId: id, direction: "saliente", via: input.via, body, authorId: userId });
     }
@@ -369,7 +372,7 @@ export async function replyConversation(
     rethrowBusiness(err);
   }
   await logActivity(tx, { agencyId, contactId: c.contactId, opportunityId: c.opportunityId, actorId: userId, kind: "bandeja.respuesta", data: { conversacion: id, via: input.via } });
-  if (!c.opportunityId) return { link, doneTasks: [], needsNextStep: false };
+  if (!c.opportunityId) return { link, failed, doneTasks: [], needsNextStep: false };
   const doneTasks = await completeOnReply(tx, userId, agencyId, c.opportunityId, input.via);
   let needsNextStep = false;
   if (doneTasks.length) {
@@ -383,7 +386,25 @@ export async function replyConversation(
       .where(eq(opportunities.id, c.opportunityId));
     needsNextStep = !!state?.open && state.tasksLeft === 0;
   }
-  return { link, doneTasks, needsNextStep };
+  return { link, failed, doneTasks, needsNextStep };
+}
+
+/**
+ * SPEC-007 (AC-722): "Reintentar" un mensaje de WhatsApp que no se entregó. Envía otra vez el
+ * mismo texto (o la misma plantilla con sus campos) como un mensaje nuevo; el fallido queda en el
+ * historial. Si la ventana se cerró, la base lo rechaza y hay que elegir una plantilla.
+ */
+export async function retryWhatsAppMessage(tx: Tx, userId: string, agencyId: string, messageId: string): Promise<ReplyResult & { conversationId: string }> {
+  await requirePermission(tx, userId, agencyId, "crm.write");
+  requireIds(messageId);
+  const [m] = await tx
+    .select({ conversationId: messages.conversationId, body: messages.body, status: messages.deliveryStatus, templateId: messages.templateId, params: messages.templateParams, direction: messages.direction })
+    .from(messages)
+    .where(and(eq(messages.id, messageId), eq(messages.agencyId, agencyId)));
+  if (!m || m.direction !== "saliente" || m.status !== "fallido") throw new AppError("not_found");
+  const template = m.templateId ? { id: m.templateId, params: Array.isArray(m.params) ? (m.params as string[]) : [] } : undefined;
+  const r = await replyConversation(tx, userId, agencyId, m.conversationId, { body: m.body, via: "whatsapp", template });
+  return { ...r, conversationId: m.conversationId };
 }
 
 /**

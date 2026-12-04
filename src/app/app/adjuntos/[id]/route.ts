@@ -32,7 +32,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         "Content-Disposition": disposition(inline ? "inline" : "attachment", f.fileName ?? `${f.kind}.${ext}`),
         "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+        // El visor de PDF del navegador no abre con "sandbox"; el resto queda aislado.
+        "Content-Security-Policy": mime === "application/pdf" && inline ? "default-src 'none'; object-src 'self'" : "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
       },
     });
   } catch (err) {

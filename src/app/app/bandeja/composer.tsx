@@ -167,7 +167,10 @@ export function Composer({
       </>
       )}
       {state.error && <Notice tone="error">{state.error}</Notice>}
-      {state.sent && state.direct && (
+      {state.sent && state.direct && state.failedReason && (
+        <Notice tone="error">Quedó registrada, pero no se entregó: {state.failedReason}</Notice>
+      )}
+      {state.sent && state.direct && !state.failedReason && (
         <Notice tone="ok">
           {whatsapp?.simulated ? "Enviado al celular del simulador." : "Enviado por WhatsApp."} Debajo del mensaje ves si se entregó y si lo leyó.
         </Notice>

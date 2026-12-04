@@ -4,6 +4,7 @@ import { Icon } from "@/components/icons";
 import { DELIVERY_LABELS, deliveryErrorMessage, retryIsTemplate, type DeliveryStatus, type WaWindow } from "@/domain/wa-cloud";
 import type { AttachmentInfo } from "@/server/whatsapp";
 import { fechaHora } from "../crm-ui";
+import { retryWhatsAppAction } from "../whatsapp-actions";
 
 const hora = new Intl.DateTimeFormat("es-CO", { timeStyle: "short", timeZone: "America/Bogota" });
 const KIND_LABEL: Record<string, string> = { imagen: "Foto", audio: "Audio", video: "Video", documento: "Documento", sticker: "Sticker" };
@@ -46,17 +47,43 @@ export function AttachmentView({ a }: { a: AttachmentInfo }) {
 }
 
 /** "Enviado", "Entregado", "Leído" o "No se entregó" con su motivo y qué hacer. */
-export function DeliveryLine({ status, error, at }: { status: DeliveryStatus | null; error: string | null; at: Date | null }) {
+export function DeliveryLine({
+  status,
+  error,
+  at,
+  retry,
+}: {
+  status: DeliveryStatus | null;
+  error: string | null;
+  at: Date | null;
+  /** Para "Reintentar" o "Elegir plantilla" (AC-722); null si la persona no puede responder. */
+  retry: { messageId: string; conversationId: string; filter: string; windowOpen: boolean } | null;
+}) {
   if (!status) return null;
   if (status === "fallido") {
+    const needsTemplate = retryIsTemplate(error) || (retry && !retry.windowOpen);
     return (
-      <p role="status" className="mt-1 flex items-start gap-1.5 rounded bg-red-50 px-2 py-1 text-xs text-red-900">
-        <Icon name="alert" className="mt-0.5 size-3.5 shrink-0" />
-        <span>
-          <b>No se entregó.</b> {deliveryErrorMessage(error)}
-          {retryIsTemplate(error) ? " Elige una plantilla abajo." : " Para reintentar, copia el texto y envíalo de nuevo."}
-        </span>
-      </p>
+      <div role="status" className="mt-1 flex flex-col gap-1.5 rounded bg-red-50 px-2 py-1.5 text-xs text-red-900">
+        <p className="flex items-start gap-1.5">
+          <Icon name="alert" className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            <b>No se entregó.</b> {deliveryErrorMessage(error)}
+          </span>
+        </p>
+        {retry &&
+          (needsTemplate ? (
+            <a href={`#plantilla-${retry.conversationId}`} className="self-start rounded border border-red-300 bg-surface px-2.5 py-1 font-medium text-red-800 hover:bg-red-100">
+              Elegir plantilla
+            </a>
+          ) : (
+            <form action={retryWhatsAppAction} className="self-start">
+              <input type="hidden" name="messageId" value={retry.messageId} />
+              <input type="hidden" name="conversationId" value={retry.conversationId} />
+              <input type="hidden" name="f" value={retry.filter} />
+              <button className="rounded border border-red-300 bg-surface px-2.5 py-1 font-medium text-red-800 hover:bg-red-100">Reintentar</button>
+            </form>
+          ))}
+      </div>
     );
   }
   const tone = status === "leido" ? "text-sky-700" : "text-slate-600";
@@ -79,14 +106,24 @@ function Ticks({ double }: { double: boolean }) {
 }
 
 /** Aviso de la ventana de 24 horas de WhatsApp (RF-707). */
-export function WindowBanner({ w }: { w: WaWindow }) {
+const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" });
+
+/** "de hoy", "de mañana" o la fecha, en hora de Colombia. */
+function whichDay(d: Date, now: Date): string {
+  const t = dia.format(d);
+  if (t === dia.format(now)) return "de hoy";
+  if (t === dia.format(new Date(now.getTime() + 24 * 60 * 60 * 1000))) return "de mañana";
+  return `del ${fechaHora.format(d).split(",")[0]}`;
+}
+
+export function WindowBanner({ w, now }: { w: WaWindow; now: Date }) {
   if (w.open && w.endsAt) {
     return (
       <p role="status" className={`flex items-start gap-2 border-t px-4 py-2 text-xs ${w.warn ? "border-amber-200 bg-amber-50 text-amber-950" : "border-slate-100 bg-emerald-50/60 text-emerald-950"}`}>
         <Icon name="clock" className="mt-0.5 size-3.5 shrink-0" />
         <span>
           Puedes responder libremente hasta las <b>{hora.format(w.endsAt)}</b>
-          {w.warn ? " (queda poco). Después solo con una plantilla aprobada, hasta que el cliente vuelva a escribir." : ` del ${fechaHora.format(w.endsAt).split(",")[0]}. Después, solo con una plantilla aprobada.`}
+          {w.warn ? " (queda poco). Después solo con una plantilla aprobada, hasta que el cliente vuelva a escribir." : ` ${whichDay(w.endsAt, now)}. Después, solo con una plantilla aprobada.`}
         </span>
       </p>
     );

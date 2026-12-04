@@ -10,6 +10,7 @@ import { getDb, withUser } from "@/db/client";
 import { isInboxFilter } from "@/domain/inbox";
 import { AppError, CODE_FIELDS, errorMessage, type ErrorCode } from "@/server/errors";
 import { requireActiveAgency } from "@/server/session";
+import { retryWhatsAppMessage } from "@/server/inbox";
 import {
   createTemplate,
   deleteTemplate,
@@ -84,6 +85,22 @@ export async function simulateWindowEndAction(fd: FormData): Promise<void> {
   p.set("c", id);
   if (r.ok) p.set("ok", "ventana_simulada");
   else p.set("error", r.code);
+  redirect(`/app/bandeja?${p.toString()}`);
+}
+
+/** "Reintentar" un mensaje de WhatsApp que no se entregó (AC-722). */
+export async function retryWhatsAppAction(fd: FormData): Promise<void> {
+  const { user, agencyId, db } = await ctx();
+  const id = str(fd, "conversationId");
+  const f = str(fd, "f");
+  const r = await run(() => withUser(db, user, (tx) => retryWhatsAppMessage(tx, user.id, agencyId, str(fd, "messageId"))));
+  revalidatePath("/app", "layout");
+  const p = new URLSearchParams();
+  if (isInboxFilter(f)) p.set("f", f);
+  p.set("c", id);
+  if (!r.ok) p.set("error", r.code);
+  else if (r.value.failed) p.set("error", "whatsapp_not_connected");
+  else p.set("ok", "reintento_enviado");
   redirect(`/app/bandeja?${p.toString()}`);
 }
 

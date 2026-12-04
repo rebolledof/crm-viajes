@@ -146,7 +146,7 @@ export type WaSendInput = { body: string } | { templateId: string; params: strin
  * pasadas 24 horas y una plantilla no aprobada. En el simulador, la entrega y sus estados
  * (enviado y entregado) pasan por el mismo procesador de avisos que usará Meta.
  */
-export async function sendWhatsApp(tx: Tx, userId: string, agencyId: string, conv: { id: string; writtenPhone: string | null; waUserId: string | null }, input: WaSendInput): Promise<{ messageId: string; body: string }> {
+export async function sendWhatsApp(tx: Tx, userId: string, agencyId: string, conv: { id: string; writtenPhone: string | null; waUserId: string | null }, input: WaSendInput): Promise<{ messageId: string; body: string; failed: string | null }> {
   const account = await whatsappAccount(tx, agencyId);
   let body: string;
   let templateId: string | null = null;
@@ -189,8 +189,9 @@ export async function sendWhatsApp(tx: Tx, userId: string, agencyId: string, con
   } else {
     // Conectar con Meta llega en la parte 3: mientras tanto queda "No se entregó", sin perderse.
     await tx.execute(sql`select app.whatsapp_outbound_failed(${messageId}::uuid, 'sin_conexion')`);
+    return { messageId, body, failed: "sin_conexion" };
   }
-  return { messageId, body };
+  return { messageId, body, failed: null };
 }
 
 // ---------------------------------------------------------------------------------------------

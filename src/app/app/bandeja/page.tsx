@@ -420,7 +420,7 @@ function Conversation({
                   {item.m.direction === "entrante" ? (c.writtenName ?? detail.contactName).split(" ")[0] : who(item.m.authorId)} · {fechaHora.format(item.m.createdAt)} · {VIA_LABELS[item.m.via]}
                   {item.m.direction === "saliente" && item.m.via !== "chat" && !isWa ? " (enviado desde su app)" : ""}
                 </p>
-                {item.m.direction === "saliente" && isWa && <DeliveryLine status={item.m.deliveryStatus} error={item.m.deliveryError} at={item.m.deliveryAt} />}
+                {item.m.direction === "saliente" && isWa && <DeliveryLine status={item.m.deliveryStatus} error={item.m.deliveryError} at={item.m.deliveryAt} retry={acts.reply ? { messageId: item.m.id, conversationId: c.id, filter, windowOpen: !!waWindow?.open } : null} />}
                 {item.m.reaction && (
                   <span aria-label={`Reaccionó con ${item.m.reaction}`} className="absolute -bottom-3 left-2 rounded-full border border-slate-200 bg-surface px-1.5 text-sm shadow-sm">
                     {item.m.reaction}
@@ -434,7 +434,7 @@ function Conversation({
             ),
           )}
         </ol>
-        {waWindow && <WindowBanner w={waWindow} />}
+        {waWindow && <WindowBanner w={waWindow} now={now} />}
         {isWa && c.simulated && role === "admin" && waWindow?.open && (
           <form action={simulateWindowEndAction} className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-700">
             {hidden}

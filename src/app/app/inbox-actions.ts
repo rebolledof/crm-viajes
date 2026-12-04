@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/form";
 import { getDb, withUser } from "@/db/client";
 import { isInboxFilter } from "@/domain/inbox";
+import { deliveryErrorMessage } from "@/domain/wa-cloud";
 import { AppError, CODE_FIELDS, errorMessage, type ErrorCode } from "@/server/errors";
 import {
   assignConversation,
@@ -97,6 +98,8 @@ export type ReplyState = {
   sent?: boolean;
   /** SPEC-007: la respuesta salió directo por WhatsApp desde el CRM (sin abrir otra app). */
   direct?: boolean;
+  /** SPEC-007: quedó registrada pero WhatsApp no la entregó (motivo en lenguaje de la agencia). */
+  failedReason?: string;
   doneTasks?: string[];
   needsNextStep?: boolean;
   error?: string;
@@ -121,7 +124,7 @@ export async function replyAction(_prev: ReplyState, fd: FormData): Promise<Repl
   const r = await run(() => withUser(db, user, (tx) => replyConversation(tx, user.id, agencyId, id, { body, via, template })));
   if (!r.ok) return { error: errorMessage(r.code, r.field), field: r.field ?? (template ? "templateId" : "body"), body, at: Date.now() };
   revalidatePath("/app", "layout");
-  return { link: r.value.link ?? undefined, via, sent: true, direct: fd.get("direct") === "1", doneTasks: r.value.doneTasks, needsNextStep: r.value.needsNextStep, at: Date.now() };
+  return { link: r.value.link ?? undefined, via, sent: true, direct: fd.get("direct") === "1", failedReason: r.value.failed ? deliveryErrorMessage(r.value.failed) : undefined, doneTasks: r.value.doneTasks, needsNextStep: r.value.needsNextStep, at: Date.now() };
 }
 
 /** "Crear oportunidad" desde la conversación (RF-275). */
