@@ -31,6 +31,7 @@ export default async function CanalesPage({ searchParams }: { searchParams: Sear
   );
   const gmailReady = !!emailDeps.config();
   const mailOn = mail && mail.status !== "desconectada" ? mail : null;
+  const mailFlash = sp.error?.startsWith("gmail_") || sp.ok?.startsWith("gmail_");
   const h = await headers();
   // El enlace usa la dirección por la que se abrió esta página (también sirve en la vista previa).
   const origin = h.get("host") ? `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}` : (process.env.NEXT_PUBLIC_SITE_URL ?? "");
@@ -42,7 +43,8 @@ export default async function CanalesPage({ searchParams }: { searchParams: Sear
       <PageHeader icon="inbox" eyebrow={<Link href="/app/bandeja" className={linkButtonClass}>Bandeja</Link>} title="Canales de entrada">
         <p className="text-sm text-slate-600">Por dónde llegan los mensajes a la bandeja de {active.agencyName} y cuánto pueden esperar una respuesta.</p>
       </PageHeader>
-      <Flash sp={sp} />
+      {/* Los avisos de Gmail salen dentro de su tarjeta: al volver de Google la página baja hasta ella. */}
+      {!mailFlash && <Flash sp={sp} />}
 
       <ActionForm action={updateInboxSettingsAction} className="flex flex-col gap-4">
         <Card title="1. Formulario web" icon="form">
@@ -182,6 +184,7 @@ export default async function CanalesPage({ searchParams }: { searchParams: Sear
           <p className="text-slate-700">
             Los correos que le escriben a la agencia llegan a la bandeja y se responden desde aquí, en el mismo hilo de Gmail. Todos los asesores comparten este correo; cada respuesta lleva la firma «asesor · {active.agencyName}».
           </p>
+          {mailFlash && <Flash sp={sp} />}
           {!gmailReady && (
             <Notice>
               Falta configurar la app de Google del CRM: el ID y el secreto de cliente van en Vercel. Sigue la guía «Conectar Gmail en modo personal» y luego vuelve aquí para conectar.
