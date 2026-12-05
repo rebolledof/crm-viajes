@@ -285,7 +285,20 @@ describe("acceso (RLS y rol anon)", () => {
     const fns = await t.admin<{ proname: string }[]>`
       select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'app' and has_function_privilege('anon', p.oid, 'execute') order by 1`;
-    expect(fns.map((f) => f.proname)).toEqual(["chat_info", "chat_messages", "chat_send", "chat_start", "submit_web_form", "web_form_info", "web_form_logo"]);
+    expect(fns.map((f) => f.proname)).toEqual([
+      "chat_info",
+      "chat_messages",
+      "chat_send",
+      "chat_start",
+      "email_attachment_add",
+      "email_ingest",
+      "email_sync_done",
+      "email_sync_targets",
+      "submit_web_form",
+      "web_form_info",
+      "web_form_logo",
+      "whatsapp_webhook",
+    ]);
   });
 });
 

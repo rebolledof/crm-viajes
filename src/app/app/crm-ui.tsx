@@ -82,6 +82,19 @@ const OK_MESSAGES: Record<string, string> = {
   cotizacion_rechazada: "Marcaste que el cliente rechazó esta versión. Si quiere otra propuesta, crea una versión nueva.",
   servicio_creado: "Servicio agregado al catálogo. Ya aparece en «Agregar del catálogo» al armar una cotización.",
   servicio_guardado: "Servicio del catálogo guardado. Las cotizaciones que ya lo usan no cambian.",
+  simulador_encendido: "Simulador de WhatsApp encendido. Ábrelo y escribe como si fueras un cliente: el mensaje llega a la bandeja.",
+  whatsapp_apagado: "WhatsApp apagado. Los mensajes que ya llegaron siguen en la bandeja.",
+  ventana_simulada: "Listo: se simuló que pasaron 24 horas desde el último mensaje del cliente. Ahora WhatsApp solo deja responder con una plantilla aprobada.",
+  reintento_enviado: "Mensaje enviado otra vez por WhatsApp. Debajo ves si se entregó.",
+  gmail_conectado: "Gmail conectado. Los correos nuevos de la bandeja Principal llegan a la Bandeja en menos de 2 minutos.",
+  gmail_desconectado: "Gmail desconectado. Los correos que ya llegaron siguen en la Bandeja.",
+  gmail_etiqueta: "Guardado. Los correos nuevos entran según la opción elegida.",
+  gmail_revisado: "Listo: se revisó Gmail. Los correos nuevos ya están en la Bandeja.",
+  plantilla_creada: "Plantilla creada. Ya aparece en la bandeja cuando pasan 24 horas sin mensajes del cliente.",
+  plantilla_guardada: "Plantilla guardada.",
+  plantilla_borrada: "Plantilla borrada. Los mensajes que ya se enviaron con ella no cambian.",
+  plantilla_aprobada: "Plantilla aprobada (simulado). Ya se puede usar en la bandeja.",
+  plantilla_rechazada: "Plantilla rechazada (simulado). Corrige el texto y vuelve a revisarla.",
 };
 
 export function Flash({ sp }: { sp: Record<string, string | undefined> }) {
@@ -565,7 +578,7 @@ export function describeActivity(kind: string, data: Record<string, unknown>, me
     case "seguimiento.cancelado":
       return `${String(data.cantidad ?? "")} tareas automáticas canceladas al pasar a ${s("etapa")}`;
     case "bandeja.recibido":
-      return `Mensaje recibido por ${s("canal") === "formulario" ? "el formulario web" : s("canal") === "chat" ? "el chat web" : s("canal")}`;
+      return `Mensaje recibido por ${s("canal") === "formulario" ? "el formulario web" : s("canal") === "chat" ? "el chat web" : s("canal") === "whatsapp" ? "WhatsApp" : s("canal")}`;
     case "bandeja.tomada":
       return "Tomó el mensaje";
     case "bandeja.asignada":
