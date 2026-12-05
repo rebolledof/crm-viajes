@@ -74,8 +74,10 @@ type Fetch = typeof fetch;
 
 async function tokenRequest(fetchImpl: Fetch, body: Record<string, string>) {
   const res = await fetchImpl(TOKEN_URL, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() });
-  const data = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; scope?: string; error?: string };
+  const data = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; scope?: string; error?: string; error_description?: string };
   if (!res.ok || !data.access_token) {
+    // Solo el código y la descripción de Google (nunca tokens ni secretos), para diagnosticar en los registros.
+    console.warn("gmail token", res.status, data.error ?? "", data.error_description ?? "");
     // Solo "invalid_grant" es un permiso quitado o vencido; un ID, secreto o dirección de vuelta
     // equivocados son de configuración (prueba independiente, H-5).
     if (data.error === "invalid_grant") throw new GmailError("revoked", res.status);
@@ -115,6 +117,7 @@ export class GmailClient {
       // 403: cuota, permisos que faltan o la API de Gmail sin activar (H-5).
       const err = (await res.json().catch(() => ({}))) as { error?: { status?: string; message?: string; errors?: { reason?: string }[] } };
       const reason = `${err.error?.status ?? ""} ${err.error?.errors?.map((e) => e.reason).join(" ") ?? ""} ${err.error?.message ?? ""}`;
+      console.warn("gmail api 403", path.split("?")[0], reason.slice(0, 300));
       if (/RESOURCE_EXHAUSTED|rateLimit|userRateLimit|quota/i.test(reason)) throw new GmailError("rate_limited", 403);
       if (/insufficient|scope/i.test(reason)) throw new GmailError("revoked", 403);
       throw new GmailError("config", 403);
