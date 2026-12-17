@@ -5,7 +5,8 @@
 // un dato, con un texto natural.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { fillMessage } from "@/domain/followups";
+import { fillMessage, mailtoLink } from "@/domain/followups";
+import { fillWhatsappTemplate } from "@/domain/whatsapp";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/app/app/crm-actions", () => ({ cancelTaskAction: vi.fn(), completeTaskAction: vi.fn(), createTaskAction: vi.fn() }));
@@ -47,6 +48,34 @@ describe("fillMessage: mensaje sugerido con los datos reales (E-01)", () => {
 
   it("deja igual un texto sin variables", () => {
     expect(fillMessage("Llamar para confirmar fechas.", { nombre: "Laura", agencia: "Viajes Andes", destino: "Cartagena" })).toBe("Llamar para confirmar fechas.");
+  });
+});
+
+describe("prueba independiente (Sonnet, 17 dic 2026)", () => {
+  it("H-1: un destino o una agencia que terminan en punto no dejan doble punto; los puntos suspensivos se respetan", () => {
+    expect(fillMessage("Viaje a {destino}. Equipo de {agencia}.", { nombre: "Laura", agencia: "Agencia & Co.", destino: "Nueva York, EE. UU." })).toBe(
+      "Viaje a Nueva York, EE. UU. Equipo de Agencia & Co.",
+    );
+    expect(fillMessage("Hola {nombre}... ¿seguimos?", { nombre: "Laura", agencia: "A" })).toBe("Hola Laura... ¿seguimos?");
+  });
+
+  it("H-2: el borrador del botón de WhatsApp («Escribir a…») sigue la misma regla que las tareas", () => {
+    const tpl = "Hola {nombre}, te escribo de {agencia} por tu viaje a {destino}.";
+    expect(fillWhatsappTemplate(tpl, { nombre: "+57 310 555 0101", agencia: "", destino: null })).toBe("Hola, te escribo.");
+    expect(fillWhatsappTemplate(tpl, { nombre: "Laura", agencia: "Viajes Andes", destino: "Nueva York, EE. UU." })).toBe("Hola Laura, te escribo de Viajes Andes por tu viaje a Nueva York, EE. UU.");
+  });
+
+  it("H-5: el correo de la tarea lleva el asunto y el cuerpo rellenados", () => {
+    const values = { nombre: "Laura Gómez", agencia: "Viajes Andes", destino: null };
+    const link = mailtoLink("laura@ejemplo.test", fillMessage("Tu viaje a {destino} con {agencia}", values), fillMessage("Hola {nombre}, seguimos atentos a tu viaje a {destino}. Equipo de {agencia}.", values));
+    const decoded = decodeURIComponent(link);
+    expect(decoded).toContain("subject=Tu viaje con Viajes Andes&");
+    expect(decoded).toContain("body=Hola Laura, seguimos atentos a tu viaje. Equipo de Viajes Andes.");
+    expect(decoded).not.toMatch(/\{(nombre|destino|agencia)\}/);
+  });
+
+  it("H-6: sin nombre no queda un espacio antes del salto de línea", () => {
+    expect(fillMessage("Hola {nombre}\n¿Cómo vas?", { nombre: "", agencia: "A" })).toBe("Hola\n¿Cómo vas?");
   });
 });
 

@@ -90,7 +90,7 @@
 
 ### Corregido (mensaje sugerido de las tareas, 17 dic 2026)
 
-- Defecto E-01 de la prueba de punta a punta (visto otra vez por Felipe el 17 dic): en "Qué hacer ahora" del viaje, en Mi día, en Tareas y en la ficha del cliente, el mensaje sugerido de una tarea automática salía como "Hola {nombre}, … viaje a {destino}. Te escribo de {agencia}…". Ahora se ve con el primer nombre del cliente, el destino del viaje y el nombre de la agencia, igual que el texto que abre WhatsApp o el correo. Si falta un dato la frase sigue natural: sin destino, "tu solicitud de viaje."; sin nombre (o si el nombre es un teléfono), "Hola, …"; sin agencia, "Te escribo para ayudarte". Al ajustar la tarea se sigue editando la plantilla con sus variables. Sin migración.
+- Defecto E-01 de la prueba de punta a punta (visto otra vez por Felipe el 17 dic): en "Qué hacer ahora" del viaje, en Mi día, en Tareas y en la ficha del cliente, el mensaje sugerido de una tarea automática salía como "Hola {nombre}, … viaje a {destino}. Te escribo de {agencia}…". Ahora se ve con el primer nombre del cliente, el destino del viaje y el nombre de la agencia, igual que el texto que abre WhatsApp o el correo. Si falta un dato la frase sigue natural: sin destino, "tu solicitud de viaje."; sin nombre (o si el nombre es un teléfono), "Hola, …"; sin agencia, "Te escribo para ayudarte". Al ajustar la tarea se sigue editando la plantilla con sus variables. El borrador del botón de WhatsApp de la ficha y del viaje sigue la misma regla, y un destino o una agencia que terminan en punto ("EE. UU.") ya no dejan doble punto (prueba independiente con Sonnet). Sin migración.
 
 ### Corregido (prueba independiente de S02, 1 nov 2026)
 

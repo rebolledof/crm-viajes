@@ -83,8 +83,11 @@ export function fillMessage(template: string, values: { nombre: string; agencia:
     vars[key] ? `${prep ?? ""}${vars[key]}` : "",
   );
   return text
-    .replace(/\s+([.,?!:;])/g, "$1")
+    .replace(/[ \t]+([.,?!:;])/g, "$1")
     .replace(/,([.!?])/g, "$1")
+    // Un dato que termina en punto ("EE. UU.", "Co.") seguido del punto de la plantilla: uno solo (H-1).
+    .replace(/(?<!\.)\.\.(?!\.)/g, ".")
+    .replace(/[ \t]+\n/g, "\n")
     .replace(/ {2,}/g, " ")
     .trim();
 }
