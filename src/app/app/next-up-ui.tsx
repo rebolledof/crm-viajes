@@ -112,6 +112,7 @@ export function NextUpRowView({
   channels,
   back,
   me,
+  agencyName,
 }: {
   row: NextUpRow;
   now: Date;
@@ -121,6 +122,7 @@ export function NextUpRowView({
   channels?: Map<string, ContactChannels>;
   back: string;
   me: string;
+  agencyName: string;
 }) {
   const { main, more } = row;
   const trip = tripLine(main);
@@ -154,7 +156,7 @@ export function NextUpRowView({
         <div className="mb-3 ml-7 flex flex-col gap-2 text-sm">
           {main.tag === "tarea" ? (
             <ul>
-              <TaskItem task={taskRow(main)} now={now} back={back} role={role} members={members} channels={channels} stageName={main.stageName} />
+              <TaskItem task={taskRow(main)} now={now} back={back} role={role} members={members} channels={channels} stageName={main.stageName} fill={{ nombre: main.contactName, agencia: agencyName, destino: main.destination }} />
             </ul>
           ) : (
             <>

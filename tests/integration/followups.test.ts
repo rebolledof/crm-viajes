@@ -365,6 +365,17 @@ describe("hallazgos de la prueba independiente", () => {
     await expectCode(as(t.db, a.asesor, (tx) => openTaskLink(tx, a.asesor.id, a.id, wa.id)), "not_found");
   });
 
+  it("E-01: el enlace de WhatsApp de la tarea automática nunca lleva llaves; sin destino queda natural", async () => {
+    const a = await newAgency("Sin destino");
+    const contactId = await as(t.db, a.asesor, (tx) => createContact(tx, a.asesor.id, a.id, { fullName: "Lucía Mar", phones: [{ raw: "310 555 0102" }], emails: [] }));
+    const oppId = await as(t.db, a.asesor, (tx) => createOpportunity(tx, a.asesor.id, a.id, { contactId }));
+    const wa = (await oppTasks(oppId)).find((x) => x.kind === "whatsapp")!;
+    expect(wa.message).toContain("{destino}");
+    const text = decodeURIComponent((await as(t.db, a.asesor, (tx) => openTaskLink(tx, a.asesor.id, a.id, wa.id))).link.split("?text=")[1]);
+    expect(text).not.toMatch(/\{(nombre|destino|agencia)\}/);
+    expect(text).toMatch(/^Hola Lucía, recibimos tu solicitud de viaje\. Te escribo de .+ para ayudarte\./);
+  });
+
   it("los botones de las tareas saben si el contacto retiró el permiso o no tiene teléfono o correo (informe de QA)", async () => {
     const a = await newAgency("Canales");
     const b = await newAgency("Canales B");

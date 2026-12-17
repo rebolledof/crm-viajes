@@ -12,7 +12,7 @@ import { AppError, ERROR_MESSAGES, isErrorCode } from "@/server/errors";
 import { cancelTaskAction, completeTaskAction, createTaskAction } from "./crm-actions";
 import { updateTaskAction } from "./followup-actions";
 import { TaskOpenButton } from "./task-open-button";
-import { channelBlock, taskPermissions, type ContactChannels, type EditLevel } from "@/domain/followups";
+import { channelBlock, fillMessage, taskPermissions, type ContactChannels, type EditLevel } from "@/domain/followups";
 import type { Role } from "@/domain/permissions";
 
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -398,6 +398,7 @@ export function TaskItem({
   channels,
   stageName,
   primary,
+  fill,
 }: {
   task: TaskRow;
   now: Date;
@@ -411,6 +412,8 @@ export function TaskItem({
   stageName?: string | null;
   /** Resalta el botón de acción (la primera tarea del plan). */
   primary?: boolean;
+  /** Cliente, agencia y destino del viaje para mostrar el mensaje sugerido ya rellenado (defecto E-01). */
+  fill: { nombre: string; agencia: string; destino?: string | null };
 }) {
   const perms = taskPermissions(role, task.editLevel);
   const channel = task.kind === "whatsapp" ? "whatsapp" : task.kind === "correo" ? "correo" : null;
@@ -449,7 +452,7 @@ export function TaskItem({
           )}
         </div>
       </div>
-      {task.message && <p className="ml-11 whitespace-pre-line rounded bg-slate-50 px-2 py-1 text-sm text-slate-700">Mensaje sugerido: {task.message}</p>}
+      {task.message && <p className="ml-11 whitespace-pre-line rounded bg-slate-50 px-2 py-1 text-sm text-slate-700">Mensaje sugerido: {fillMessage(task.message, fill)}</p>}
       {(perms.complete || perms.adjust || perms.reassign) && (
         <div className="ml-11 flex flex-wrap gap-x-4 gap-y-2 text-sm">
           {perms.complete && (

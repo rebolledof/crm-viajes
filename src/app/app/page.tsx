@@ -84,7 +84,7 @@ export default async function AppHome({ searchParams }: { searchParams: SearchPa
               <p className="pt-3 text-sm text-slate-600">{NEXT_UP_GROUP_HINTS[g]}</p>
               <ul>
                 {list.map((r) => (
-                  <NextUpRowView key={r.main.key} row={r} now={now} first={r.main.key === firstKey} role={active.role} members={members} channels={channels} back="/app" me={user.id} />
+                  <NextUpRowView key={r.main.key} row={r} now={now} first={r.main.key === firstKey} role={active.role} members={members} channels={channels} back="/app" me={user.id} agencyName={active.agencyName} />
                 ))}
               </ul>
               {list.length < next.groups[g].length && (

@@ -5,3 +5,5 @@
 - [x] T-057 Pantallas de Seguimientos y acciones de tarea (Ajustar, Abrir WhatsApp o correo)
 - [x] T-058 Prueba independiente con otro modelo antes del merge (regla del 1 nov 2026): sin fugas entre agencias; se corrigieron con prueba el tope de espera, reabrir tareas bloqueadas, plantillas personales apagadas y abrir tareas cerradas
 - [ ] T-059 Felipe prueba en la vista previa y confirma el horario de la agencia piloto
+- [x] T-126 Defecto E-01: mensaje sugerido de las tareas con los datos del cliente, el viaje y la agencia (AC-233), con prueba que lo reproduce
+- [ ] T-127 Prueba independiente con otro modelo y merge aprobado por Felipe
