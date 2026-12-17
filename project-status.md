@@ -1,9 +1,10 @@
 # Estado del proyecto
 
-Última actualización: 3 de diciembre de 2026 · Sprint S00 Arranque (19 oct a 1 nov), con S01, S02, S02b, el nuevo diseño, S03 (partes 1 y 2) y la parte 1 de S04 adelantados
+Última actualización: 16 de diciembre de 2026 · Sprint S00 Arranque (19 oct a 1 nov), con S01, S02, S02b, el nuevo diseño, S03 (partes 1 y 2) y la parte 1 de S04 adelantados
 
 ## Hecho
 
+- 16 dic 2026: SPEC-008 (viaje con todos los canales y línea de tiempo) aprobada por Felipe sobre el mockup y hecha en la rama `claude/project-thread-0bbmpb`, desde `main` (05a19db). Sin migración. Pendiente: prueba independiente con otro modelo, PR y prueba de Felipe en la vista previa. El PR #13 (SPEC-007) sigue abierto y toca archivos cercanos (`crm-ui.tsx`); el que se fusione segundo se actualiza con el otro.
 - 3 dic 2026: SPEC-005 (contactos unidos: aviso, confirmar, separar y ficha) y SPEC-006 (Lo que sigue: A saludo hecho al responder, B Mi día y cinco palabras, C ficha del cliente) aprobadas por Felipe. Parte A de SPEC-006 y SPEC-005 en el PR #12 (rama `claude/project-thread-lb4mjh`), probadas por otro modelo. Parte B (Mi día "Lo que sigue" y las cinco palabras) en el PR #12, probada por otro modelo. Parte C (ficha del cliente con lo que sigue y línea de tiempo) en el PR #12, probada por otro modelo. Migraciones `20261203000000_saludo_hecho_al_responder.sql`, `20261204000000_contactos_unidos.sql` y `20261205000000_lo_que_sigue.sql` aplicadas solo en PostgreSQL local; Felipe las pega en `crm-viajes-pruebas`.
 - Plan acelerado y tablero de control (https://claude.ai/artifact/FQcdn8dR5iGm41nWQQVmUf).
 - Documentación SDD base, SPEC-000 ajustada con la entrevista de la agencia y ADR 0001 aceptado.

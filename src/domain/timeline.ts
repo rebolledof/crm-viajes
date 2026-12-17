@@ -45,3 +45,28 @@ export function mergeTimeline(lists: TimelineEntry[][], limit: number): { entrie
   const all = lists.flat().sort((a, b) => b.at.getTime() - a.at.getTime() || a.key.localeCompare(b.key));
   return { entries: all.slice(0, limit), hasMore: all.length > limit };
 }
+
+// SPEC-008 (alcance 10, RF-805): filtros de la línea de tiempo del viaje.
+export const TIMELINE_FILTERS = ["todo", "mensaje", "tarea", "viaje", "cotizacion"] as const;
+export type TimelineFilter = (typeof TIMELINE_FILTERS)[number];
+export const TIMELINE_FILTER_LABELS: Record<TimelineFilter, string> = { todo: "Todo", mensaje: "Mensajes", tarea: "Tareas", viaje: "Viaje", cotizacion: "Cotizaciones" };
+
+export function parseTimelineFilter(value: unknown): TimelineFilter {
+  return typeof value === "string" && (TIMELINE_FILTERS as readonly string[]).includes(value) ? (value as TimelineFilter) : "todo";
+}
+
+/** Qué fuentes entran con cada filtro (las actividades se filtran aparte, por su etiqueta). */
+export function timelineSources(filter: TimelineFilter): { messages: boolean; quotes: boolean } {
+  return { messages: filter === "todo" || filter === "mensaje", quotes: filter === "todo" || filter === "cotizacion" };
+}
+
+/**
+ * Las actividades de cada etiqueta, por prefijo del tipo, con la misma regla que `activityTag`.
+ * La consulta las usa para filtrar en la base (RF-805): así el límite cuenta solo lo filtrado.
+ */
+export const TIMELINE_TAG_KINDS: Record<Exclude<TimelineTag, "cliente">, { prefix: string[]; exact: string[]; not: string[] }> = {
+  tarea: { prefix: ["tarea.", "seguimiento."], exact: [], not: [] },
+  cotizacion: { prefix: ["cotizacion."], exact: [], not: [] },
+  viaje: { prefix: ["oportunidad."], exact: ["bandeja.oportunidad"], not: [] },
+  mensaje: { prefix: ["bandeja."], exact: [], not: ["bandeja.oportunidad"] },
+};

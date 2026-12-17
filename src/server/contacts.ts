@@ -3,6 +3,7 @@
 import { and, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { activities, agencies, contactConsents, contactEmails, contactPhones, contacts, opportunities, pipelineStages, tasks } from "@/db/schema";
+import { fillMessage, mailtoLink } from "@/domain/followups";
 import { normalizeEmail } from "@/domain/invitations";
 import { normalizePhone } from "@/domain/phone";
 import { DEFAULT_WHATSAPP_TEMPLATE, fillWhatsappTemplate, whatsappAllowed, whatsappLink } from "@/domain/whatsapp";
@@ -280,6 +281,38 @@ export async function openWhatsapp(
   await logActivity(tx, { agencyId, contactId, opportunityId: input.opportunityId ?? null, actorId: userId, kind: "whatsapp.abierto", data: { telefono: phone.e164, mensaje: message } });
   await recordAudit(tx, { agencyId, actorId: userId, action: "whatsapp.opened", objectType: "contact", objectId: contactId, changes: { phone: phone.e164 } });
   return whatsappLink(phone.e164, message);
+}
+
+/**
+ * Abre el correo del asesor con el mensaje, desde el recuadro "Escribir a…" del viaje (SPEC-008
+ * RF-803). Mismas reglas que la tarea por correo: correo verificado y permiso de correo vigente.
+ * Queda en el historial del cliente y del viaje. No envía nada.
+ */
+export async function openEmail(
+  tx: Tx,
+  userId: string,
+  agencyId: string,
+  contactId: string,
+  input: { message: string; opportunityId?: string | null },
+): Promise<string> {
+  await requirePermission(tx, userId, agencyId, "crm.write");
+  const message = input.message.trim();
+  requireIds(contactId, input.opportunityId);
+  if (!message || message.length > 2000) throw new AppError("invalid_input");
+  const [c] = await tx.select({ fullName: contacts.fullName }).from(contacts).where(and(eq(contacts.id, contactId), eq(contacts.agencyId, agencyId)));
+  if (!c) throw new AppError("not_found");
+  let destination: string | null = null;
+  if (input.opportunityId) {
+    const [o] = await tx.select({ destination: opportunities.destination }).from(opportunities).where(and(eq(opportunities.id, input.opportunityId), eq(opportunities.contactId, contactId), eq(opportunities.agencyId, agencyId)));
+    if (!o) throw new AppError("not_found");
+    destination = o.destination;
+  }
+  const email = await sendableEmail(tx, agencyId, contactId);
+  if ((await currentConsents(tx, contactId)).some((x) => x.channel === "correo" && x.purpose === "servicio" && x.status === "retirado")) throw new AppError("email_blocked");
+  const [a] = await tx.select({ name: agencies.name }).from(agencies).where(eq(agencies.id, agencyId));
+  const subject = fillMessage("Tu viaje a {destino} con {agencia}", { nombre: c.fullName, agencia: a?.name ?? "", destino: destination });
+  await logActivity(tx, { agencyId, contactId, opportunityId: input.opportunityId ?? null, actorId: userId, kind: "correo.abierto", data: { correo: email, asunto: subject, mensaje: message } });
+  return mailtoLink(email, subject, message);
 }
 
 export async function logActivity(

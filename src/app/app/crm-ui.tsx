@@ -12,6 +12,7 @@ import { AppError, ERROR_MESSAGES, isErrorCode } from "@/server/errors";
 import { cancelTaskAction, completeTaskAction, createTaskAction } from "./crm-actions";
 import { updateTaskAction } from "./followup-actions";
 import { TaskOpenButton } from "./task-open-button";
+import { TripTaskActions, TripTaskHint, type TripTaskContext } from "./trip-task-actions";
 import { channelBlock, taskPermissions, type ContactChannels, type EditLevel } from "@/domain/followups";
 import type { Role } from "@/domain/permissions";
 
@@ -398,6 +399,7 @@ export function TaskItem({
   channels,
   stageName,
   primary,
+  trip,
 }: {
   task: TaskRow;
   now: Date;
@@ -411,6 +413,8 @@ export function TaskItem({
   stageName?: string | null;
   /** Resalta el botón de acción (la primera tarea del plan). */
   primary?: boolean;
+  /** Solo en la pantalla del viaje (SPEC-008): canal del cliente primero y "Otro canal". */
+  trip?: TripTaskContext;
 }) {
   const perms = taskPermissions(role, task.editLevel);
   const channel = task.kind === "whatsapp" ? "whatsapp" : task.kind === "correo" ? "correo" : null;
@@ -438,6 +442,9 @@ export function TaskItem({
           )}
           <DueChip dueAt={task.dueAt} now={now} />
         </div>
+        {trip ? (
+          perms.complete && <TripTaskActions task={task} trip={trip} back={back} primary={primary} />
+        ) : (
         <div className="flex flex-wrap items-center gap-2">
           {perms.complete && channel && <TaskOpenButton taskId={task.id} channel={channel} back={back} blocked={blocked} compact primary={primary} />}
           {task.kind === "llamada" && task.contactId && channels?.get(task.contactId)?.phone === false && (
@@ -448,7 +455,9 @@ export function TaskItem({
             </span>
           )}
         </div>
+        )}
       </div>
+      {trip && perms.complete && <TripTaskHint task={task} trip={trip} />}
       {task.message && <p className="ml-11 whitespace-pre-line rounded bg-slate-50 px-2 py-1 text-sm text-slate-700">Mensaje sugerido: {task.message}</p>}
       {(perms.complete || perms.adjust || perms.reassign) && (
         <div className="ml-11 flex flex-wrap gap-x-4 gap-y-2 text-sm">

@@ -206,9 +206,15 @@ export async function updateTaskAction(_prev: FormState, fd: FormData): Promise<
 export type OpenTaskState = { link?: string; channel?: "whatsapp" | "correo"; error?: string; at?: number };
 
 /** Registra la apertura y devuelve el enlace de WhatsApp o de correo; el navegador lo abre. */
+/** Canal elegido en "Otro canal" (SPEC-008); cualquier otro valor se ignora y vale el de la tarea. */
+function via(fd: FormData): "whatsapp" | "correo" | undefined {
+  const v = fd.get("via");
+  return v === "whatsapp" || v === "correo" ? v : undefined;
+}
+
 export async function openTaskAction(_prev: OpenTaskState, fd: FormData): Promise<OpenTaskState> {
   const { user, agencyId, db } = await ctx();
-  const r = await run(() => withUser(db, user, (tx) => openTaskLink(tx, user.id, agencyId, str(fd, "taskId"))));
+  const r = await run(() => withUser(db, user, (tx) => openTaskLink(tx, user.id, agencyId, str(fd, "taskId"), via(fd))));
   if (!r.ok) return { error: ERROR_MESSAGES[r.code], at: Date.now() };
   revalidatePath(back(fd, "/app").split("?")[0]);
   return { ...r.value, at: Date.now() };

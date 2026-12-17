@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { getDb, withUser } from "@/db/client";
 import { isLossReason, isStageKind } from "@/domain/pipeline";
 import { isPriority, isTaskKind, parseBogotaDateTime } from "@/domain/tasks";
-import { createContact, openWhatsapp, recordConsent, updateContact, verifyContactPoint, type ContactInput } from "@/server/contacts";
+import { createContact, openEmail, openWhatsapp, recordConsent, updateContact, verifyContactPoint, type ContactInput } from "@/server/contacts";
 import type { FormState } from "@/components/form";
 import { AppError, CODE_FIELDS, ERROR_MESSAGES, errorMessage, type ErrorCode } from "@/server/errors";
 import { createOpportunity, createStage, moveOpportunity, reorderStages, updateOpportunity, updateStage } from "@/server/opportunities";
@@ -125,6 +125,20 @@ export async function openWhatsappAction(_prev: WhatsappState, fd: FormData): Pr
   const r = await run(() => withUser(db, user, (tx) => openWhatsapp(tx, user.id, agencyId, contactId, { message: str(fd, "message"), opportunityId: opt(fd, "opportunityId") })));
   if (!r.ok) return { error: ERROR_MESSAGES[r.code] };
   revalidatePath(`/app/contactos/${contactId}`);
+  const opp = opt(fd, "opportunityId");
+  if (opp) revalidatePath(`/app/oportunidades/${opp}`);
+  return { link: r.value, at: Date.now() };
+}
+
+/** Correo desde el recuadro "Escribir a…" del viaje (SPEC-008 RF-803): registra y abre el correo. */
+export async function openEmailAction(_prev: WhatsappState, fd: FormData): Promise<WhatsappState> {
+  const { user, agencyId, db } = await ctx();
+  const contactId = str(fd, "contactId");
+  const opp = opt(fd, "opportunityId");
+  const r = await run(() => withUser(db, user, (tx) => openEmail(tx, user.id, agencyId, contactId, { message: str(fd, "message"), opportunityId: opp })));
+  if (!r.ok) return { error: ERROR_MESSAGES[r.code], at: Date.now() };
+  revalidatePath(`/app/contactos/${contactId}`);
+  if (opp) revalidatePath(`/app/oportunidades/${opp}`);
   return { link: r.value, at: Date.now() };
 }
 
