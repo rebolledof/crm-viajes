@@ -59,9 +59,10 @@ describe("las cinco palabras (AC-614)", () => {
     expect(bad).toEqual([]);
   });
 
-  it("el menú principal dice Mi día · Bandeja · Clientes · Viajes · Tareas", () => {
+  // SPEC-009 AC-900 agrega "Cotizaciones" entre Viajes y Tareas (cotización es una de las cinco palabras).
+  it("el menú principal dice Mi día · Bandeja · Clientes · Viajes · Cotizaciones · Tareas", () => {
     const layout = readFileSync("src/app/app/layout.tsx", "utf8");
     const main = layout.slice(layout.indexOf("const main: NavItem[]"), layout.indexOf("const admin: NavItem[]"));
-    expect([...main.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])).toEqual(["Mi día", "Bandeja", "Clientes", "Viajes", "Tareas"]);
+    expect([...main.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])).toEqual(["Mi día", "Bandeja", "Clientes", "Viajes", "Cotizaciones", "Tareas"]);
   });
 });
