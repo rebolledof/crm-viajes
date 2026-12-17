@@ -19,3 +19,14 @@ Informe: carpeta del proyecto `pruebas/spec-009/informe.md`. Comandos del probad
 - H-5 (baja): botones de cada servicio de 28 px en el celular. Ahora 44 px. "Quitar" no pregunta (la cotización se guarda sola), pero deja "Deshacer".
 - H-6 (baja): dos "Revisar y enviar" en el celular (la clase `hidden` competía con `inline-flex`). Queda solo el de la barra fija.
 - H-7 (baja): "Revisar y enviar" sin servicios lleva a la vista del cliente, que dice qué falta y no deja enviar. Se deja así: el resumen ya lo marca en rojo.
+
+## Revisión de Felipe y rediseño de servicios (17 dic 2026)
+
+Felipe vio la vista previa: la sección de servicios "no se ve clara" y el formulario "está feo". Cambios: un solo servicio abierto a la vez (abrir otro, Agregar, Duplicar o un campo inválido cierran los demás; el estado de React se iguala con el atributo `open` de cada `<details>` tras cada cambio); la fila abierta es una tarjeta con número, nombre y total en lugar de repetir la fila; campos de 40 px; coste con la moneda pegada, venta con la moneda dentro; franja con total y utilidad/margen; botón «Listo». Defecto aparte: `Field` usaba un `group` sin nombre y el `<details className="group">` activaba el asterisco en todos sus campos; ahora `group/field` (prueba `tests/unit/campo-obligatorio.test.ts`).
+
+Prueba independiente (Sonnet 5.5, informe `pruebas/spec-009/informe-servicios.md` en los archivos del proyecto):
+- S-1 (media): error de lint en la prueba nueva. Corregido.
+- S-2 (media): tras «Duplicar» el foco se perdía. Ahora va a la descripción de la copia.
+- S-3 (baja): tras «Bajar» en la última posición el foco se perdía. Ahora pasa al botón que sigue activo.
+- S-4 (baja): con clics simulados casi simultáneos pueden verse dos filas abiertas un instante; siempre termina en una. Se deja así.
+

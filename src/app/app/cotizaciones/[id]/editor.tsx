@@ -288,7 +288,12 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
     // vuelva a pintar antes de su propio onChange y devolviera el campo controlado a su valor viejo.
     const onEdit = () => setTimeout(schedule, 0);
     // Un campo obligatorio vacío dentro de una fila cerrada: se abre para que se vea (teclado y lectores).
+    // Solo el primero de cada intento: abrir otro cerraría el que el navegador quiere enfocar.
+    let opened = false;
     const onInvalid = (e: Event) => {
+      if (opened) return;
+      opened = true;
+      setTimeout(() => (opened = false), 0);
       const d = e.target instanceof Element ? e.target.closest("details") : null;
       if (d && !d.open) d.open = true;
     };
@@ -320,6 +325,17 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
   }, [rowsShape, schedule]);
 
   // --- Servicios ------------------------------------------------------------------------------
+  // Abrir un servicio cierra los demás: así se ve un solo formulario a la vez.
+  const setOpen = (key: number, open: boolean) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, open } : open ? { ...r, open: false } : r)));
+  // React no se entera cuando el navegador abre un <details> por su cuenta (clic o campo inválido);
+  // si dos clics llegan seguidos, la página podía quedar con dos abiertos. Se iguala tras cada cambio.
+  const openShape = rows.map((r) => (r.open ? 1 : 0)).join("");
+  useEffect(() => {
+    document.querySelectorAll<HTMLDetailsElement>("[data-servicio]").forEach((d, n) => {
+      const want = openShape[n] === "1";
+      if (d.open !== want) d.open = want;
+    });
+  }, [openShape, rowsShape]);
   const update = (key: number, patch: Partial<EditorItem>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const move = (index: number, delta: number) =>
     setRows((rs) => {
@@ -329,6 +345,16 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
       [copy[index], copy[to]] = [copy[to], copy[index]];
       return copy;
     });
+  // El foco sigue en el botón que se pulsó; si quedó desactivado (primera o última fila), pasa al otro.
+  const moveKeepingFocus = (index: number, delta: number) => {
+    move(index, delta);
+    requestAnimationFrame(() => {
+      const row = document.querySelectorAll("[data-servicio]")[index + delta];
+      const want = row?.querySelector<HTMLButtonElement>(`[data-mover="${delta < 0 ? "up" : "down"}"]`);
+      const other = row?.querySelector<HTMLButtonElement>(`[data-mover="${delta < 0 ? "down" : "up"}"]`);
+      (want && !want.disabled ? want : other)?.focus();
+    });
+  };
   const focusRow = (index: number) =>
     requestAnimationFrame(() => {
       const list = document.querySelectorAll<HTMLElement>("[data-servicio] > summary");
@@ -356,8 +382,10 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
     setRows((rs) => {
       const copy = rs.slice();
       copy.splice(index + 1, 0, { ...rs[index], key: nextKey++, open: true });
-      return copy;
+      return copy.map((r, n) => (n === index + 1 ? r : { ...r, open: false }));
     });
+    // La fila original se cierra: el foco va a la descripción de la copia (prueba independiente S-2).
+    requestAnimationFrame(() => document.querySelectorAll<HTMLInputElement>('[data-servicio] input[name="description"]')[index + 1]?.focus());
     setNotice(`Duplicaste el servicio ${index + 1}. La copia quedó abierta debajo para que la cambies.`);
   };
   const addBlank = () => {
@@ -373,11 +401,12 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
     const c = catalog.find((x) => x.id === pick);
     if (!c) return;
     // Se copia (RF-412): cambiar el catálogo después no cambia esta cotización.
+    const open = c.priceCurrency !== currency;
     setRows((rs) => [
-      ...rs,
+      ...(open ? rs.map((r) => ({ ...r, open: false })) : rs),
       {
         key: nextKey++,
-        open: c.priceCurrency !== currency,
+        open,
         description: c.description,
         supplier: c.supplier ?? "",
         quantity: "1",
@@ -473,51 +502,74 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
                   <span className="text-right"><Icon name="lock" className="mr-0.5 inline size-3 align-[-1px]" />Margen</span>
                   <span />
                 </div>
-                <ol className="divide-y divide-slate-100">
+                <ol className="flex flex-col divide-y divide-slate-100">
                   {rows.map((r, i) => {
                     const l = calc.lines[i];
                     const unit = (QUOTE_UNITS as readonly string[]).includes(r.unit) ? (r.unit as QuoteUnit) : "servicio";
                     const qtyText = l.quantity ? unitLabel(unit, l.quantity, formatDecimal) : "—";
                     const costText = l.cost !== null && r.unitCost.trim() ? `${formatDecimal(l.cost)}${l.costCurrency !== currency ? ` ${l.costCurrency}` : ""}` : "—";
                     const margin = l.ok && l.ind ? formatPercent(l.ind.margin) : "—";
+                    const hasPrice = l.price !== null && r.unitPrice.trim() !== "";
+                    const name = r.description.trim() || "Servicio nuevo";
                     return (
                       <li key={r.key}>
-                        <details data-servicio open={r.open} className="group">
-                          <summary className="cursor-pointer list-none px-4 py-2.5 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand group-open:bg-brand-softer [&::-webkit-details-marker]:hidden" aria-label={`Servicio ${i + 1}: ${r.description || "sin descripción"}. Toca para cambiarlo.`}>
-                            {/* Escritorio: una fila como hoja de cálculo. */}
-                            <span className="hidden grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,0.8fr)_1.5rem] items-center gap-2 text-sm md:grid">
-                              <span className="min-w-0">
-                                <span className="block truncate font-medium text-slate-900">{r.description || <em className="font-normal text-slate-500">Sin descripción</em>}</span>
-                                {r.supplier && <span className="block truncate text-xs text-slate-600">{r.supplier}</span>}
-                              </span>
-                              <span className="text-slate-800">{qtyText}</span>
-                              <span className="rounded bg-amber-50/60 px-1 text-right tabular-nums text-slate-700">{costText}</span>
-                              <span className="text-right tabular-nums text-slate-800">{l.price !== null && r.unitPrice.trim() ? formatDecimal(l.price) : <span className="text-red-800">falta</span>}</span>
-                              <span className="text-right font-semibold tabular-nums text-slate-900">{l.ok ? formatDecimal(l.sale) : "—"}</span>
-                              <span className="text-right tabular-nums">
-                                {l.ok && l.low ? (
-                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900"><Icon name="alert" className="size-3" />{margin}</span>
-                                ) : (
-                                  <span className="text-slate-700">{l.ok && l.lineCost === null ? "—" : margin}</span>
-                                )}
-                              </span>
-                              <Icon name="down" className="size-4 text-slate-500 transition-transform group-open:rotate-180" />
+                        {/* Solo un servicio abierto a la vez: abrir uno cierra los demás (pedido de Felipe, 17 dic). */}
+                        <details
+                          data-servicio
+                          open={r.open}
+                          onToggle={(e) => {
+                            const o = e.currentTarget.open;
+                            if (o !== r.open) setOpen(r.key, o);
+                          }}
+                          className="group open:relative open:z-[1] open:-my-px open:rounded open:border open:border-brand open:bg-surface open:shadow-[0_6px_18px_rgba(15,23,42,0.12)] sm:open:mx-2 sm:open:my-2"
+                        >
+                          <summary className="cursor-pointer list-none px-4 py-2.5 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand group-open:rounded-t group-open:border-b group-open:border-brand-soft group-open:bg-brand-softer group-open:hover:bg-brand-softer [&::-webkit-details-marker]:hidden" aria-label={`Servicio ${i + 1}: ${r.description || "nuevo, sin descripción"}. ${r.open ? "Toca para cerrarlo." : "Toca para cambiarlo."}`}>
+                            {/* Abierto: una cabecera corta; los datos ya están en el formulario de abajo. */}
+                            <span className="hidden items-center gap-2 text-sm group-open:flex">
+                              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-brand-contrast">{i + 1}</span>
+                              <span className="min-w-0 flex-1 truncate font-semibold text-slate-900">{name}</span>
+                              <span className="shrink-0 tabular-nums text-slate-800">{l.ok ? formatAmount(l.sale!, currency) : ""}</span>
+                              <Icon name="up" className="size-4 shrink-0 text-slate-500" />
                             </span>
-                            {/* Celular: tarjeta. */}
-                            <span className="flex flex-col gap-1 text-sm md:hidden">
-                              <span className="flex items-start gap-2">
-                                <span className="min-w-0 flex-1 font-semibold break-words text-slate-900">{r.description || <em className="font-normal text-slate-500">Sin descripción</em>}</span>
-                                <Icon name="down" className="mt-0.5 size-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+                            <span className="group-open:hidden">
+                              {/* Escritorio: una fila como hoja de cálculo. */}
+                              <span className="hidden grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,0.8fr)_1.5rem] items-center gap-2 text-sm md:grid">
+                                <span className="min-w-0">
+                                  <span className={`block truncate font-medium ${r.description.trim() ? "text-slate-900" : "italic text-slate-500"}`}>{name}</span>
+                                  {r.supplier && <span className="block truncate text-xs text-slate-600">{r.supplier}</span>}
+                                </span>
+                                <span className="text-slate-800">{qtyText}</span>
+                                <span className="text-right tabular-nums text-slate-600">{costText}</span>
+                                <span className="text-right tabular-nums text-slate-800">{hasPrice ? formatDecimal(l.price!) : <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900">sin precio</span>}</span>
+                                <span className="text-right font-semibold tabular-nums text-slate-900">{l.ok ? formatDecimal(l.sale!) : "—"}</span>
+                                <span className="text-right tabular-nums">
+                                  {l.ok && l.low ? (
+                                    <span title={`Bajo el margen mínimo (${formatDecimal(minMarginPct)} %)`} className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900"><Icon name="alert" className="size-3" />{margin}</span>
+                                  ) : (
+                                    <span className="text-slate-700">{l.ok && l.lineCost === null ? "—" : margin}</span>
+                                  )}
+                                </span>
+                                <Icon name="down" className="size-4 text-slate-500" />
                               </span>
-                              {r.supplier && <span className="text-xs text-slate-600">{r.supplier}</span>}
-                              <span className="flex items-baseline justify-between gap-2">
-                                <span className="text-slate-700">{qtyText} × {l.price !== null && r.unitPrice.trim() ? formatDecimal(l.price) : "falta la venta"}</span>
-                                <span className="font-semibold tabular-nums">{l.ok ? formatDecimal(l.sale) : "—"}</span>
-                              </span>
-                              <span className={`rounded bg-amber-50/70 px-1.5 py-0.5 text-xs ${l.ok && l.low ? "font-medium text-amber-900" : "text-slate-700"}`}>
-                                <Icon name={l.ok && l.low ? "alert" : "lock"} className="mr-1 inline size-3 align-[-1px]" />
-                                coste {costText} · margen {margin}
-                                {l.ok && l.low ? ` (mínimo ${formatDecimal(minMarginPct)} %)` : ""}
+                              {/* Celular: tarjeta. */}
+                              <span className="flex flex-col gap-1 text-sm md:hidden">
+                                <span className="flex items-start gap-2">
+                                  <span className={`min-w-0 flex-1 font-semibold break-words ${r.description.trim() ? "text-slate-900" : "italic text-slate-500"}`}>{name}</span>
+                                  <span className="shrink-0 font-semibold tabular-nums">{l.ok ? formatDecimal(l.sale!) : ""}</span>
+                                  <Icon name="down" className="mt-0.5 size-4 shrink-0 text-slate-500" />
+                                </span>
+                                <span className="text-slate-600">
+                                  {qtyText}
+                                  {hasPrice ? ` × ${formatDecimal(l.price!)}` : " · sin precio"}
+                                  {r.supplier ? ` · ${r.supplier}` : ""}
+                                </span>
+                                {l.ok && l.ind && (
+                                  <span className={`text-xs ${l.low ? "font-medium text-amber-900" : "text-slate-600"}`}>
+                                    <Icon name={l.low ? "alert" : "lock"} className="mr-1 inline size-3 align-[-1px]" />
+                                    margen {margin}
+                                    {l.low ? ` (mínimo ${formatDecimal(minMarginPct)} %)` : ""}
+                                  </span>
+                                )}
                               </span>
                             </span>
                           </summary>
@@ -527,11 +579,16 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
                             total={rows.length}
                             currency={currency}
                             line={l}
+                            minMarginPct={minMarginPct}
                             onChange={(patch) => update(r.key, patch)}
-                            onUp={() => move(i, -1)}
-                            onDown={() => move(i, 1)}
+                            onUp={() => moveKeepingFocus(i, -1)}
+                            onDown={() => moveKeepingFocus(i, 1)}
                             onDuplicate={() => duplicate(i)}
                             onRemove={() => remove(r.key, r.description, i)}
+                            onDone={() => {
+                              setOpen(r.key, false);
+                              focusRow(i);
+                            }}
                             canDuplicate={rows.length < 60}
                           />
                         </details>
@@ -710,73 +767,97 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
   );
 }
 
-type Line = { ok: boolean; quantity: string | null; price: string | null; cost: string | null; costCurrency: Currency; sale?: string; lineCost?: string | null; ind?: ReturnType<typeof indicators> | null };
+type Line = { ok: boolean; quantity: string | null; price: string | null; cost: string | null; costCurrency: Currency; sale?: string; lineCost?: string | null; ind?: ReturnType<typeof indicators> | null; low?: boolean };
 
-function ServiceFields({ r, i, total, currency, line: l, onChange, onUp, onDown, onDuplicate, onRemove, canDuplicate }: { r: Row; i: number; total: number; currency: Currency; line: Line; onChange: (p: Partial<EditorItem>) => void; onUp: () => void; onDown: () => void; onDuplicate: () => void; onRemove: () => void; canDuplicate: boolean }) {
+function ServiceFields({ r, i, total, currency, line: l, minMarginPct, onChange, onUp, onDown, onDuplicate, onRemove, onDone, canDuplicate }: { r: Row; i: number; total: number; currency: Currency; line: Line; minMarginPct: string; onChange: (p: Partial<EditorItem>) => void; onUp: () => void; onDown: () => void; onDuplicate: () => void; onRemove: () => void; onDone: () => void; canDuplicate: boolean }) {
+  // Todos los campos con la misma altura: antes las listas se veían más bajas que las cajas de texto.
+  const h = "h-10";
   return (
-    <div className="flex flex-col gap-3 border-t border-brand-soft bg-brand-softer px-4 pb-4 pt-3" role="group" aria-label={`Servicio ${i + 1}`}>
+    <div className="flex flex-col gap-4 px-4 pb-4 pt-4" role="group" aria-label={`Servicio ${i + 1}`}>
       <input type="hidden" name="catalogServiceId" value={r.catalogServiceId} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Field label={`${i + 1}. Descripción`}>
-          <Input name="description" index={i} value={r.description} onChange={(e) => onChange({ description: e.target.value })} required maxLength={300} placeholder="Ej.: hotel, vuelo, traslado o seguro" />
+        <Field label="Descripción">
+          <Input name="description" index={i} value={r.description} onChange={(e) => onChange({ description: e.target.value })} required maxLength={300} placeholder="Ej.: Hotel Praga, 4 noches con desayuno" className={h} />
         </Field>
-        <Field label="Proveedor">
-          <Input name="supplier" index={i} value={r.supplier} onChange={(e) => onChange({ supplier: e.target.value })} maxLength={160} placeholder="Hotel, aerolínea u operador" />
+        <Field label="Proveedor (opcional)">
+          <Input name="supplier" index={i} value={r.supplier} onChange={(e) => onChange({ supplier: e.target.value })} maxLength={160} placeholder="Hotel, aerolínea u operador" className={h} />
         </Field>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[5.5rem_8.5rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[5rem_8.5rem_minmax(0,1fr)_minmax(0,1fr)]">
         <Field label="Cantidad">
-          <Input name="quantity" index={i} value={r.quantity} onChange={(e) => onChange({ quantity: e.target.value })} required inputMode="decimal" className="text-right" />
+          <Input name="quantity" index={i} value={r.quantity} onChange={(e) => onChange({ quantity: e.target.value })} required inputMode="decimal" className={`${h} text-right`} />
         </Field>
         <Field label="Unidad">
-          <select name="unit" value={r.unit} onChange={(e) => onChange({ unit: e.target.value })} className={inputClass}>
+          <select name="unit" value={r.unit} onChange={(e) => onChange({ unit: e.target.value })} className={`${inputClass} ${h} py-0`}>
             {QUOTE_UNITS.map((u) => (
               <option key={u} value={u}>{QUOTE_UNIT_LABELS[u]}</option>
             ))}
           </select>
         </Field>
         <div className="col-span-2 sm:col-span-1">
-          <Field label="Coste por unidad (solo agencia)">
-            <span className="flex gap-1">
-              <Input name="unitCost" index={i} value={r.unitCost} onChange={(e) => onChange({ unitCost: e.target.value })} inputMode="decimal" placeholder="0" className="min-w-0 flex-1 text-right" />
+          <Field label="Coste por unidad">
+            {/* Caja y moneda pegadas: se leen como un solo dato. */}
+            <span className="flex">
+              <Input name="unitCost" index={i} value={r.unitCost} onChange={(e) => onChange({ unitCost: e.target.value })} inputMode="decimal" placeholder="0" aria-describedby={`coste-ayuda-${r.key}`} className={`${h} min-w-0 flex-1 rounded-r-none text-right`} />
               {/* Ancho suficiente para leer "USD" y "COP" completos (antes se veía "USL"). */}
-              <select name="costCurrency" aria-label="Moneda del coste" value={r.costCurrency} onChange={(e) => onChange({ costCurrency: e.target.value })} className={`${inputClass} w-[5.75rem] shrink-0 pl-2 pr-7`}>
+              <select name="costCurrency" aria-label="Moneda del coste" value={r.costCurrency} onChange={(e) => onChange({ costCurrency: e.target.value })} className={`${inputClass} ${h} -ml-px w-24 shrink-0 rounded-l-none bg-slate-50 py-0 pl-2.5 pr-1`}>
                 {CURRENCIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
             </span>
           </Field>
+          <p id={`coste-ayuda-${r.key}`} className="mt-1 flex items-center gap-1 text-xs text-slate-500"><Icon name="lock" className="size-3" /> Solo lo ve la agencia</p>
         </div>
         <div className="col-span-2 sm:col-span-1">
-          <Field label={`Venta por unidad (${currency})`}>
-            <Input name="unitPrice" index={i} value={r.unitPrice} onChange={(e) => onChange({ unitPrice: e.target.value })} required inputMode="decimal" placeholder="0" className="text-right font-semibold" />
+          <Field label="Venta por unidad">
+            <span className="relative block">
+              <Input name="unitPrice" index={i} value={r.unitPrice} onChange={(e) => onChange({ unitPrice: e.target.value })} required inputMode="decimal" placeholder="0" className={`${h} w-full pr-14 text-right font-semibold`} />
+              <span aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs font-medium text-slate-500">{currency}</span>
+            </span>
           </Field>
+          <p className="mt-1 text-xs text-slate-500">Lo que paga el cliente, en {currency}</p>
         </div>
       </div>
-      <p className="text-sm text-slate-700">
+
+      {/* Resultado del servicio: total para el cliente y, aparte, lo que gana la agencia. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
         {l.ok && l.sale !== undefined && l.quantity && l.price ? (
           <>
-            Venta: {formatDecimal(l.quantity)} × {formatDecimal(l.price)} = <strong>{formatAmount(l.sale, currency)}</strong>
-            {l.ind ? <> · <Icon name="lock" className="inline size-3.5 align-[-2px]" /> utilidad {formatAmount(l.ind.profit, currency)}</> : l.costCurrency !== currency ? " · falta el tipo de cambio para el coste" : ""}
+            <span className="text-slate-700">
+              {formatDecimal(l.quantity)} × {formatDecimal(l.price)} = <strong className="text-base text-slate-900 tabular-nums">{formatAmount(l.sale, currency)}</strong>
+            </span>
+            {l.ind ? (
+              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium sm:ml-auto ${l.low ? "bg-amber-100 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
+                <Icon name={l.low ? "alert" : "lock"} className="size-3" />
+                Utilidad {formatAmount(l.ind.profit, currency)} · margen {formatPercent(l.ind.margin)}
+                {l.low ? ` (mínimo ${formatDecimal(minMarginPct)} %)` : ""}
+              </span>
+            ) : l.costCurrency !== currency ? (
+              <span className="text-xs text-slate-600 sm:ml-auto">Falta el tipo de cambio para calcular la utilidad</span>
+            ) : null}
           </>
         ) : (
-          "Escribe la cantidad y la venta para ver el total de este servicio."
+          <span className="text-slate-600">Escribe la cantidad y la venta para ver el total de este servicio.</span>
         )}
-      </p>
-      <div className="flex flex-wrap gap-1 text-sm">
-        <Action onClick={onUp} disabled={i === 0} icon="up">Subir</Action>
-        <Action onClick={onDown} disabled={i === total - 1} icon="down">Bajar</Action>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1 text-sm">
+        <Action onClick={onUp} disabled={i === 0} icon="up" mover="up">Subir</Action>
+        <Action onClick={onDown} disabled={i === total - 1} icon="down" mover="down">Bajar</Action>
         <Action onClick={onDuplicate} disabled={!canDuplicate} icon="plus">Duplicar</Action>
         <Action onClick={onRemove} icon="trash" danger>Quitar</Action>
+        <button type="button" onClick={onDone} className={`${secondaryButtonClass} ml-auto`}>
+          <Icon name="done" className="size-4" /> Listo
+        </button>
       </div>
     </div>
   );
 }
 
-function Action({ onClick, disabled, icon, danger, children }: { onClick: () => void; disabled?: boolean; icon: "up" | "down" | "plus" | "trash"; danger?: boolean; children: ReactNode }) {
+function Action({ onClick, disabled, icon, danger, mover, children }: { onClick: () => void; disabled?: boolean; icon: "up" | "down" | "plus" | "trash"; danger?: boolean; mover?: "up" | "down"; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={`inline-flex min-h-11 items-center gap-1 rounded px-2 py-1 disabled:opacity-30 sm:min-h-0 ${danger ? "text-red-700 hover:bg-red-50" : "text-slate-700 hover:bg-white"}`}>
+    <button type="button" data-mover={mover} onClick={onClick} disabled={disabled} className={`inline-flex min-h-11 items-center gap-1 rounded px-2 py-1 disabled:opacity-30 sm:min-h-9 ${danger ? "text-red-700 hover:bg-red-50" : "text-slate-700 hover:bg-slate-100"}`}>
       <Icon name={icon} className="size-4" /> {children}
     </button>
   );
