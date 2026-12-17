@@ -21,19 +21,21 @@ import {
   tasks,
 } from "@/db/schema";
 import { mailtoLink } from "@/domain/followups";
-import { MAX_MESSAGE, displayName, doneOnReplyResult, normalizeShortcut, type InboxFilter } from "@/domain/inbox";
+import { MAX_MESSAGE, displayName, doneOnReplyResult, normalizeShortcut, type InboundKind, type InboxFilter } from "@/domain/inbox";
 import { whatsappLink } from "@/domain/whatsapp";
 import { recordAudit, requirePermission } from "./agencies";
 import { createOpportunity } from "./opportunities";
 import { currentConsents, logActivity, sendableEmail, sendablePhone } from "./contacts";
 import { AppError, fieldError, pgError, requireIds, rethrowBusiness } from "./errors";
+import { attachmentsFor, sendWhatsApp } from "./whatsapp";
+import { emailDeps, gmailReplies, sendGmailReply } from "./email";
 
 /** Condición "sin responder": abierta y con el plazo vencido (RF-265). */
 const overdue = (now: Date) => and(eq(conversations.status, "abierta"), lt(conversations.replyDueAt, now));
 
 export type InboxRow = {
   id: string;
-  channel: "formulario" | "chat" | "correo";
+  channel: InboundKind;
   status: "abierta" | "pendiente" | "resuelta";
   assigneeId: string | null;
   opportunityId: string | null;
@@ -47,6 +49,8 @@ export type InboxRow = {
   /** SPEC-005: nombre que escribió la persona y si hay que confirmar quién escribió. */
   writtenName: string | null;
   identityStatus: "por_confirmar" | "confirmada" | "separada" | null;
+  /** SPEC-007: conversación del simulador de WhatsApp (no salió a WhatsApp real). */
+  simulated: boolean;
 };
 
 export async function listConversations(
@@ -89,6 +93,7 @@ export async function listConversations(
       contactName: contacts.fullName,
       writtenName: conversations.writtenName,
       identityStatus: conversations.identityStatus,
+      simulated: conversations.simulated,
       preview: sql<string | null>`(select left(m.body, 140) from public.messages m where m.conversation_id = ${conversations.id} order by m.created_at desc limit 1)`,
     })
     .from(conversations)
@@ -192,6 +197,8 @@ export async function getConversation(tx: Tx, userId: string, agencyId: string, 
     contactName: conv.contactName,
     agencyName: conv.agencyName,
     messages: msgs,
+    /** SPEC-007: archivos de los mensajes (fotos, audios, documentos de WhatsApp). */
+    attachments: await attachmentsFor(tx, agencyId, msgs.map((m) => m.id)),
     events,
     /** Todos los datos del contacto, para comparar con lo que escribió la persona (SPEC-005). */
     phones,
@@ -302,6 +309,8 @@ export type ReplyVia = "whatsapp" | "correo" | "chat";
 
 export type ReplyResult = {
   link: string | null;
+  /** SPEC-007: la respuesta por WhatsApp quedó registrada pero no se entregó (código del motivo). */
+  failed?: string | null;
   /** Tareas que se marcaron hechas solas al responder (SPEC-006 parte A). */
   doneTasks: string[];
   /** El viaje sigue abierto y se quedó sin tareas: hay que programar el siguiente paso. */
@@ -314,30 +323,67 @@ export type ReplyResult = {
  * se responde en el chat (RF-274): el mensaje aparece en la ventana del visitante y no hay enlace.
  * Si la conversación no tenía responsable, quien responde la toma.
  */
-export async function replyConversation(tx: Tx, userId: string, agencyId: string, id: string, input: { body: string; via: ReplyVia }): Promise<ReplyResult> {
+export async function replyConversation(
+  tx: Tx,
+  userId: string,
+  agencyId: string,
+  id: string,
+  input: { body: string; via: ReplyVia; template?: { id: string; params: string[] } },
+): Promise<ReplyResult> {
   await requirePermission(tx, userId, agencyId, "crm.write");
   const body = input.body.trim();
-  if (!body || body.length > MAX_MESSAGE) throw fieldError("invalid_input", "body");
+  if (!input.template && (!body || body.length > MAX_MESSAGE)) throw fieldError("invalid_input", "body");
   if (input.via !== "whatsapp" && input.via !== "correo" && input.via !== "chat") throw new AppError("invalid_input");
   const c = await loadForUpdate(tx, agencyId, id);
   if (input.via === "chat" && c.channel !== "chat") throw new AppError("invalid_input");
+  // SPEC-007: una conversación de WhatsApp se responde por WhatsApp, directo desde el CRM, a quien
+  // escribió (no a otro dato del cliente). Las plantillas solo existen ahí.
+  const direct = c.channel === "whatsapp";
+  if (direct && input.via !== "whatsapp") throw new AppError("invalid_input");
+  if (input.template && !direct) throw new AppError("invalid_input");
   const consents = await currentConsents(tx, c.contactId);
   const withdrawn = (ch: string) => consents.some((x) => x.channel === ch && x.purpose === "servicio" && x.status === "retirado");
   let link: string | null = null;
+  let failed: string | null = null;
+  let gmailTo: { email: string; agency: string } | null = null;
   if (input.via === "chat") {
     // Responde a quien escribió en la ventana del chat: no depende del teléfono ni del correo.
+  } else if (input.via === "whatsapp" && direct) {
+    if (withdrawn("whatsapp")) throw new AppError("whatsapp_blocked");
   } else if (input.via === "whatsapp") {
     const phone = c.identityStatus === "por_confirmar" ? await pendingReplyPhone(tx, c) : await sendablePhone(tx, agencyId, c.contactId);
     if (withdrawn("whatsapp")) throw new AppError("whatsapp_blocked");
     link = whatsappLink(phone, body);
   } else {
-    const email = c.identityStatus === "por_confirmar" ? await pendingReplyEmail(tx, c) : await sendableEmail(tx, agencyId, c.contactId);
+    // SPEC-007 parte 2: un correo que llegó por Gmail se responde a quien lo escribió.
+    const email =
+      c.identityStatus === "por_confirmar"
+        ? await pendingReplyEmail(tx, c)
+        : c.channel === "correo" && c.writtenEmail
+          ? c.writtenEmail
+          : await sendableEmail(tx, agencyId, c.contactId);
     if (withdrawn("correo")) throw new AppError("email_blocked");
     const [agency] = await tx.select({ name: agencies.name }).from(agencies).where(eq(agencies.id, agencyId));
-    link = mailtoLink(email, c.subject ? `Re: ${c.subject}` : `Tu consulta con ${agency?.name ?? "la agencia"}`, body);
+    if (await gmailReplies(tx, agencyId)) {
+      // Con Gmail conectado el correo sale desde el CRM, en el mismo hilo (RF-703): sin enlace.
+      gmailTo = { email, agency: agency?.name ?? "la agencia" };
+    } else {
+      link = mailtoLink(email, c.subject ? `Re: ${c.subject}` : `Tu consulta con ${agency?.name ?? "la agencia"}`, body);
+    }
   }
   try {
-    await tx.insert(messages).values({ agencyId, conversationId: id, direction: "saliente", via: input.via, body, authorId: userId });
+    if (direct) {
+      ({ failed } = await sendWhatsApp(tx, userId, agencyId, c, input.template ? { templateId: input.template.id, params: input.template.params } : { body }));
+    } else if (gmailTo) {
+      const [row] = await tx
+        .insert(messages)
+        .values({ agencyId, conversationId: id, direction: "saliente", via: "correo", body, authorId: userId, deliveryStatus: "enviando" })
+        .returning({ id: messages.id });
+      const [me] = await tx.select({ email: memberships.email }).from(memberships).where(and(eq(memberships.agencyId, agencyId), eq(memberships.userId, userId)));
+      failed = await sendGmailReply(tx, agencyId, { id: row.id, body }, c, gmailTo.email, { advisor: displayName(me?.email ?? ""), agency: gmailTo.agency }, emailDeps.config(), emailDeps.fetch);
+    } else {
+      await tx.insert(messages).values({ agencyId, conversationId: id, direction: "saliente", via: input.via, body, authorId: userId });
+    }
     if (!c.assigneeId) {
       await tx.update(conversations).set({ assigneeId: userId }).where(eq(conversations.id, id));
       await carryOwnership(tx, c, userId);
@@ -345,8 +391,10 @@ export async function replyConversation(tx: Tx, userId: string, agencyId: string
   } catch (err) {
     rethrowBusiness(err);
   }
+  // Una respuesta que no salió no cuenta como respondida: no cierra tareas (prueba independiente, H-3).
+  if (failed) return { link, failed, doneTasks: [], needsNextStep: false };
   await logActivity(tx, { agencyId, contactId: c.contactId, opportunityId: c.opportunityId, actorId: userId, kind: "bandeja.respuesta", data: { conversacion: id, via: input.via } });
-  if (!c.opportunityId) return { link, doneTasks: [], needsNextStep: false };
+  if (!c.opportunityId) return { link, failed, doneTasks: [], needsNextStep: false };
   const doneTasks = await completeOnReply(tx, userId, agencyId, c.opportunityId, input.via);
   let needsNextStep = false;
   if (doneTasks.length) {
@@ -360,7 +408,27 @@ export async function replyConversation(tx: Tx, userId: string, agencyId: string
       .where(eq(opportunities.id, c.opportunityId));
     needsNextStep = !!state?.open && state.tasksLeft === 0;
   }
-  return { link, doneTasks, needsNextStep };
+  return { link, failed, doneTasks, needsNextStep };
+}
+
+/**
+ * SPEC-007 (AC-722): "Reintentar" un mensaje de WhatsApp que no se entregó. Envía otra vez el
+ * mismo texto (o la misma plantilla con sus campos) como un mensaje nuevo; el fallido queda en el
+ * historial. Si la ventana se cerró, la base lo rechaza y hay que elegir una plantilla.
+ */
+export async function retryWhatsAppMessage(tx: Tx, userId: string, agencyId: string, messageId: string): Promise<ReplyResult & { conversationId: string }> {
+  await requirePermission(tx, userId, agencyId, "crm.write");
+  requireIds(messageId);
+  const [m] = await tx
+    .select({ conversationId: messages.conversationId, body: messages.body, status: messages.deliveryStatus, templateId: messages.templateId, params: messages.templateParams, direction: messages.direction, via: messages.via })
+    .from(messages)
+    .where(and(eq(messages.id, messageId), eq(messages.agencyId, agencyId)));
+  if (!m || m.direction !== "saliente" || m.status !== "fallido") throw new AppError("not_found");
+  const template = m.templateId ? { id: m.templateId, params: Array.isArray(m.params) ? (m.params as string[]) : [] } : undefined;
+  // SPEC-007 parte 2: también un correo que Gmail no aceptó.
+  const via: ReplyVia = m.via === "correo" ? "correo" : "whatsapp";
+  const r = await replyConversation(tx, userId, agencyId, m.conversationId, { body: m.body, via, template: via === "whatsapp" ? template : undefined });
+  return { ...r, conversationId: m.conversationId };
 }
 
 /**
@@ -400,7 +468,7 @@ export async function createConversationOpportunity(tx: Tx, userId: string, agen
   const c = await loadForUpdate(tx, agencyId, id);
   if (c.opportunityId) throw new AppError("conversation_has_opportunity");
   const ownerId = c.assigneeId ?? userId;
-  const source = c.channel === "chat" ? "Chat web" : c.channel === "correo" ? "Correo" : "Formulario web";
+  const source = c.channel === "chat" ? "Chat web" : c.channel === "correo" ? "Correo" : c.channel === "whatsapp" ? "WhatsApp" : "Formulario web";
   const oppId = await createOpportunity(tx, userId, agencyId, { contactId: c.contactId, ownerId, source });
   try {
     await tx.update(conversations).set({ opportunityId: oppId, ...(c.assigneeId ? {} : { assigneeId: userId }) }).where(eq(conversations.id, id));

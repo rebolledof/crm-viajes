@@ -90,6 +90,10 @@ export const contacts = pgTable("contacts", {
   createdBy: uuid("created_by").notNull(),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  /** SPEC-007: creado por el simulador de WhatsApp. */
+  simulated: boolean("simulated").notNull().default(false),
+  /** Identificador de usuario de WhatsApp (puede llegar sin teléfono). */
+  waUserId: text("wa_user_id"),
 });
 
 export const contactPhones = pgTable("contact_phones", {
@@ -261,7 +265,7 @@ export const userPreferences = pgTable("user_preferences", {
 });
 
 // SPEC-003 · Bandeja unificada.
-export const inboundKind = pgEnum("inbound_kind", ["formulario", "chat", "correo"]);
+export const inboundKind = pgEnum("inbound_kind", ["formulario", "chat", "correo", "whatsapp"]);
 export const conversationStatus = pgEnum("conversation_status", ["abierta", "pendiente", "resuelta"]);
 export const messageDirection = pgEnum("message_direction", ["entrante", "saliente"]);
 export const messageVia = pgEnum("message_via", ["formulario", "chat", "correo", "whatsapp"]);
@@ -299,6 +303,11 @@ export const conversations = pgTable("conversations", {
   identityBy: uuid("identity_by"),
   identityAt: timestamp("identity_at", { withTimezone: true }),
   separatedFrom: uuid("separated_from"),
+  /** SPEC-007: conversación del simulador de WhatsApp. */
+  simulated: boolean("simulated").notNull().default(false),
+  waUserId: text("wa_user_id"),
+  /** SPEC-007 parte 2: hilo de Gmail de la conversación. */
+  emailThreadId: text("email_thread_id"),
 });
 
 export const contactOtherNames = pgTable("contact_other_names", {
@@ -320,6 +329,79 @@ export const messages = pgTable("messages", {
   body: text("body").notNull(),
   authorId: uuid("author_id"),
   externalId: text("external_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  // SPEC-007: tipo de mensaje, estado del envío por WhatsApp, reacción y plantilla.
+  kind: text("kind").$type<MessageKind>().notNull().default("texto"),
+  deliveryStatus: text("delivery_status").$type<DeliveryStatus>(),
+  deliveryError: text("delivery_error"),
+  deliveryAt: timestamp("delivery_at", { withTimezone: true }),
+  reaction: text("reaction"),
+  templateId: uuid("template_id"),
+  templateParams: jsonb("template_params").$type<string[]>(),
+  // SPEC-007 parte 2: correo con Gmail.
+  emailHeaderId: text("email_header_id"),
+  fullBody: text("full_body"),
+  sentFrom: text("sent_from").$type<"crm" | "gmail">(),
+});
+
+export type MessageKind = "texto" | "imagen" | "audio" | "video" | "documento" | "sticker" | "ubicacion" | "contacto" | "plantilla" | "otro";
+export type DeliveryStatus = "enviando" | "enviado" | "entregado" | "leido" | "fallido";
+
+// SPEC-007 parte 2 · Cuenta de Gmail de la agencia. token_cipher no se lee desde la aplicación.
+export const emailAccounts = pgTable("email_accounts", {
+  agencyId: uuid("agency_id").primaryKey(),
+  email: text("email").notNull(),
+  tokenCipher: text("token_cipher"),
+  status: text("status").$type<"funcionando" | "sin_conexion" | "desconectada">().notNull().default("funcionando"),
+  lastError: text("last_error"),
+  historyId: text("history_id"),
+  labelOnly: boolean("label_only").notNull().default(false),
+  crmLabelId: text("crm_label_id"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  connectedBy: uuid("connected_by"),
+  lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// SPEC-007 · WhatsApp en la bandeja.
+export const whatsappAccounts = pgTable("whatsapp_accounts", {
+  agencyId: uuid("agency_id").primaryKey(),
+  mode: text("mode").$type<"apagado" | "simulador" | "meta">().notNull().default("apagado"),
+  simPhoneId: text("sim_phone_id").notNull(),
+  metaPhoneId: text("meta_phone_id"),
+  displayPhone: text("display_phone"),
+  displayName: text("display_name"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid("updated_by"),
+});
+
+export const whatsappTemplates = pgTable("whatsapp_templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  agencyId: uuid("agency_id").notNull(),
+  name: text("name").notNull(),
+  category: text("category").$type<"servicio" | "promocion">().notNull(),
+  language: text("language").notNull().default("es"),
+  body: text("body").notNull(),
+  paramCount: integer("param_count").notNull().default(0),
+  status: text("status").$type<"en_revision" | "aprobada" | "rechazada">().notNull().default("en_revision"),
+  rejectedReason: text("rejected_reason"),
+  createdBy: uuid("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const messageAttachments = pgTable("message_attachments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  agencyId: uuid("agency_id").notNull(),
+  messageId: uuid("message_id"),
+  contactId: uuid("contact_id"),
+  mediaId: text("media_id").notNull(),
+  kind: text("kind").$type<"imagen" | "audio" | "video" | "documento" | "sticker">().notNull(),
+  mimeType: text("mime_type").notNull(),
+  fileName: text("file_name"),
+  sizeBytes: integer("size_bytes"),
+  data: bytea("data"),
+  simulated: boolean("simulated").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -473,6 +555,10 @@ export const schemaTables = {
   messages,
   saved_replies: savedReplies,
   chat_visitors: chatVisitors,
+  whatsapp_accounts: whatsappAccounts,
+  whatsapp_templates: whatsappTemplates,
+  message_attachments: messageAttachments,
+  email_accounts: emailAccounts,
   agencies,
   memberships,
   invitations,

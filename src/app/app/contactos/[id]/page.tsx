@@ -18,8 +18,12 @@ import { WhatsappButton } from "../whatsapp-button";
 import { contactNextUp, contactTimeline, TIMELINE_PAGE } from "@/server/timeline";
 import { createQuoteAction } from "../../quote-actions";
 import { NextStepStrip, Timeline } from "./next-step";
+import { contactDocuments, latestWhatsAppConversation, whatsappAccount } from "@/server/whatsapp";
+import { sizeLabel } from "../../bandeja/whatsapp-ui";
 
 const CHANNEL_LABELS = { whatsapp: "WhatsApp", correo: "Correo", telefono: "Teléfono" } as const;
+const DOC_KIND: Record<string, string> = { imagen: "Foto", audio: "Audio", video: "Video", documento: "Documento", sticker: "Sticker" };
+const ORIGIN_LABEL: Record<string, string> = { chat: "el chat", formulario: "el formulario", whatsapp: "WhatsApp", correo: "correo" };
 const fecha = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" });
 const PURPOSE_LABELS = { servicio: "Atención del viaje", promociones: "Promociones" } as const;
 
@@ -30,7 +34,7 @@ export default async function ContactoPage({ params, searchParams }: { params: P
   // "Ver más" en la línea de tiempo: 50 más cada vez (alcance 13).
   const pages = Math.min(Math.max(Number.parseInt(sp.mas ?? "1", 10) || 1, 1), 20);
   const now = new Date();
-  const [detail, members, draft, channels, identity, next, timeline] = await loadOr404(id, () =>
+  const [detail, members, draft, channels, identity, next, timeline, wa, documents, waConversation] = await loadOr404(id, () =>
     withUser(getDb(), user, (tx) =>
       Promise.all([
         getContactDetail(tx, user.id, active.agencyId, id),
@@ -40,6 +44,9 @@ export default async function ContactoPage({ params, searchParams }: { params: P
         contactIdentity(tx, active.agencyId, id),
         contactNextUp(tx, user.id, active.agencyId, id, now),
         contactTimeline(tx, user.id, active.agencyId, id, TIMELINE_PAGE * pages),
+        whatsappAccount(tx, active.agencyId),
+        contactDocuments(tx, user.id, active.agencyId, id),
+        latestWhatsAppConversation(tx, active.agencyId, id),
       ]),
     ),
   );
@@ -53,7 +60,7 @@ export default async function ContactoPage({ params, searchParams }: { params: P
   // SPEC-005 (alcance 8): de dónde llegó cada dato sin verificar y por qué se unió cada mensaje.
   const origin = (conversationId: string | null) => {
     const src = conversationId ? identity.sources.get(conversationId) : undefined;
-    return src ? `Llegó por ${src.channel === "chat" ? "el chat" : "el formulario"} el ${fecha.format(src.createdAt)}, escrito por ${src.writtenName}` : null;
+    return src ? `Llegó por ${ORIGIN_LABEL[src.channel] ?? "un mensaje"} el ${fecha.format(src.createdAt)}, escrito por ${src.writtenName}` : null;
   };
   const joinNotes: Record<string, string> = {};
   for (const [convId, src] of identity.sources) {
@@ -115,7 +122,16 @@ export default async function ContactoPage({ params, searchParams }: { params: P
       <PageHeader
         icon="users"
         eyebrow={<Link href="/app/contactos" className={linkButtonClass}>Clientes</Link>}
-        title={c.fullName}
+        title={
+          c.simulated ? (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              {c.fullName}
+              <span title="Cliente de prueba del simulador de WhatsApp" className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase">Simulado</span>
+            </span>
+          ) : (
+            c.fullName
+          )
+        }
         actions={canWrite && <Link href={`${back}/editar`} className={secondaryButtonClass}>Editar cliente</Link>}
       >
         <p className="text-sm text-slate-600">
@@ -207,7 +223,7 @@ export default async function ContactoPage({ params, searchParams }: { params: P
                   <ul className="mt-0.5">
                     {identity.otherNames.map((o) => (
                       <li key={`${o.name}-${o.createdAt.toISOString()}`}>
-                        {o.name} <span className="text-xs text-slate-500">· {o.channel === "chat" ? "chat" : o.channel === "formulario" ? "formulario" : "mensaje"} del {fecha.format(o.createdAt)}</span>
+                        {o.name} <span className="text-xs text-slate-500">· {o.channel === "chat" ? "chat" : o.channel === "formulario" ? "formulario" : o.channel === "whatsapp" ? "WhatsApp" : "mensaje"} del {fecha.format(o.createdAt)}</span>
                       </li>
                     ))}
                   </ul>
@@ -219,7 +235,15 @@ export default async function ContactoPage({ params, searchParams }: { params: P
           </Card>
 
           <Card title="WhatsApp" icon="message">
-            {!preferredPhone ? (
+            {c.simulated && (
+              <p className="mb-2 text-xs text-slate-600">Cliente de prueba del simulador: sus mensajes no salieron a WhatsApp.</p>
+            )}
+            {/* SPEC-007 (AC-724): con WhatsApp conectado, la conversación sigue en la bandeja. */}
+            {wa.mode !== "apagado" && waConversation ? (
+              <Link href={`/app/bandeja?c=${waConversation}`} className="inline-flex items-center gap-1.5 rounded bg-whatsapp px-3 py-2 text-sm font-medium text-white hover:bg-whatsapp-strong">
+                <Icon name="message" className="size-4" /> Abrir sus mensajes de WhatsApp
+              </Link>
+            ) : !preferredPhone ? (
               <Notice>Agrega un teléfono para poder escribirle.</Notice>
             ) : preferredPhone.unverified ? (
               <Notice>El teléfono llegó por el formulario web y está sin verificar. Confírmalo arriba, en Datos, para escribirle.</Notice>
@@ -233,6 +257,30 @@ export default async function ContactoPage({ params, searchParams }: { params: P
           </Card>
         </div>
       </div>
+
+      <section className="flex flex-col gap-3" id="documentos">
+        <h2 className="flex items-center gap-2 font-semibold text-slate-900"><Icon name="paperclip" className="size-4 text-slate-500" />Documentos</h2>
+        {documents.length === 0 ? (
+          <Notice>Aún no hay documentos. Las fotos, audios y archivos que el cliente envíe por WhatsApp quedan aquí.</Notice>
+        ) : (
+          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-surface">
+            {documents.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                <Icon name={d.kind === "imagen" ? "eye" : "file"} className="size-4 text-slate-500" />
+                {d.available ? (
+                  <a href={`/app/adjuntos/${d.id}`} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 basis-[60%] truncate font-medium text-brand-text hover:underline">
+                    {d.fileName ?? DOC_KIND[d.kind] ?? "Archivo"}
+                  </a>
+                ) : (
+                  <span className="min-w-0 flex-1 basis-[60%] truncate text-slate-600">{d.fileName ?? DOC_KIND[d.kind] ?? "Archivo"} (sin contenido disponible)</span>
+                )}
+                <span className="text-xs text-slate-600">{[DOC_KIND[d.kind], sizeLabel(d.sizeBytes), fechaHora.format(d.createdAt)].filter(Boolean).join(" · ")}</span>
+                <Link href={`/app/bandeja?c=${d.conversationId}`} className="text-xs font-medium text-brand-text hover:underline">Ver mensaje</Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="flex items-center gap-2 font-semibold text-slate-900"><Icon name="shield" className="size-4 text-slate-500" />Consentimientos</h2>

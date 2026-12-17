@@ -1,6 +1,6 @@
 // SPEC-006 parte C (RF-607): reglas puras de la línea de tiempo.
 import { describe, expect, it } from "vitest";
-import { TIMELINE_SKIPPED_KINDS, TIMELINE_TAG_LABELS, activityHref, activityTag, mergeTimeline, type TimelineEntry } from "../../src/domain/timeline";
+import { TIMELINE_SKIPPED_KINDS, TIMELINE_TAG_LABELS, activityHref, activityTag, mergeTimeline, messagePreview, type TimelineEntry } from "../../src/domain/timeline";
 
 const act = (key: string, at: string): TimelineEntry => ({ source: "actividad", key, at: new Date(at), actorId: null, tag: "cliente", href: null, kind: "contacto.creado", data: {} });
 
@@ -36,5 +36,15 @@ describe("línea de tiempo", () => {
     expect(r.entries.map((e) => e.key)).toEqual(["x", "y", "a"]);
     expect(r.hasMore).toBe(true);
     expect(mergeTimeline([[act("a", "2026-12-01T10:00:00Z")]], 3)).toEqual({ entries: [act("a", "2026-12-01T10:00:00Z")], hasMore: false });
+  });
+});
+
+describe("vista previa de un mensaje (SPEC-007)", () => {
+  it("un archivo sin texto dice qué se envió; un texto largo se corta", () => {
+    expect(messagePreview("audio", "")).toBe("(un audio)");
+    expect(messagePreview("imagen", "  ")).toBe("(una foto)");
+    expect(messagePreview("texto", "")).toBe("(mensaje sin texto)");
+    expect(messagePreview("imagen", "Mira el hotel")).toBe("Mira el hotel");
+    expect(messagePreview("texto", "a".repeat(200))).toHaveLength(158);
   });
 });

@@ -7,6 +7,7 @@ import type { Currency } from "@/domain/money";
 import { NEXT_UP_ACTION_LABELS, moreLabel, nextUpAction, nextUpTitle, type NextUpItem } from "@/domain/next-up";
 import type { Role } from "@/domain/permissions";
 import { formatAmount, formatQuoteNumber } from "@/domain/quotes";
+import { deliveryErrorMessage } from "@/domain/wa-cloud";
 import { TIMELINE_FILTERS, TIMELINE_FILTER_LABELS, TIMELINE_TAG_LABELS, type TimelineEntry, type TimelineFilter, type TimelineTag } from "@/domain/timeline";
 import { toBogotaInput } from "@/domain/tasks";
 import { completeTaskAction } from "../../crm-actions";
@@ -170,7 +171,10 @@ export function Timeline({
         <ol className="flex flex-col text-sm">
           {entries.map((e) => {
             const incoming = e.source === "mensaje" && e.direction === "entrante";
-            const who = incoming ? (e.writtenName ?? clientName) : e.actorId ? memberName(members, e.actorId) : null;
+            const fromGmail = e.source === "mensaje" && e.sentFrom === "gmail";
+            const who = incoming ? (e.writtenName ?? clientName) : fromGmail ? "Enviado desde Gmail" : e.actorId ? memberName(members, e.actorId) : null;
+            // SPEC-007: un envío que no salió se dice aquí también, para que nadie crea que el cliente lo recibió.
+            const failed = e.source === "mensaje" && e.direction === "saliente" && e.deliveryStatus === "fallido";
             // SPEC-005 (alcance 8): por qué se unió a este cliente cada mensaje que escribió.
             const joined = incoming ? joinNotes[e.conversationId] : undefined;
             return (
@@ -179,6 +183,7 @@ export function Timeline({
                   <Chip tone={TIMELINE_TONE[e.tag]}>{TIMELINE_TAG_LABELS[e.tag]}</Chip>
                   {fechaHora.format(e.at)}
                   {who && <> · {who}</>}
+                  {e.source === "mensaje" && e.simulated && <Chip tone="gray">Simulado</Chip>}
                 </span>
                 <p className="[overflow-wrap:anywhere] text-slate-800">
                   {entryText(e, members)}
@@ -189,6 +194,11 @@ export function Timeline({
                     </>
                   )}
                 </p>
+                {failed && (
+                  <p className="text-xs text-red-700">
+                    <b>No se entregó.</b> {deliveryErrorMessage(e.deliveryError)}
+                  </p>
+                )}
                 {joined && <p className="text-xs text-amber-800">{joined}</p>}
               </li>
             );
