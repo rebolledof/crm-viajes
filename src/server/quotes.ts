@@ -6,6 +6,7 @@ import type { Tx } from "@/db/client";
 import { agencies, agencyBranding, catalogServices, contacts, memberships, opportunities, pipelineStages, quoteItems, quotePdfs, quoteSettings, quoteVersionCosts, quoteVersions, quotes } from "@/db/schema";
 import { createHash } from "node:crypto";
 import { renderQuotePdf, type QuotePdfData } from "./quote-pdf";
+import type { ListQuote } from "@/domain/quote-list";
 import { isCurrency, type Currency } from "@/domain/money";
 import Decimal from "decimal.js";
 import { can } from "@/domain/permissions";
@@ -388,6 +389,119 @@ export async function listOpportunityQuotes(tx: Tx, userId: string, agencyId: st
     const draft = history.find((v) => v.status === "borrador") ?? null;
     return { id: q.id, number: q.number, current, draft, history };
   });
+}
+
+/**
+ * Lista "Cotizaciones" del menú (SPEC-009): cada cotización de la agencia con su viaje, sus versiones
+ * y, solo si el rol ve costes, el total y lo que le falta al borrador (RF-900). "Mías": viajes de
+ * los que soy responsable o cotizaciones que creé.
+ */
+export async function listQuotes(tx: Tx, userId: string, agencyId: string, opts: { mine: boolean }): Promise<{ quotes: ListQuote[]; canSeeCosts: boolean }> {
+  const role = await requirePermission(tx, userId, agencyId, "crm.read");
+  const canSeeCosts = can(role, "quotes.costs");
+  const qs = await tx
+    .select({
+      id: quotes.id,
+      number: quotes.number,
+      opportunityId: quotes.opportunityId,
+      ownerId: opportunities.ownerId,
+      contactName: contacts.fullName,
+      destination: opportunities.destination,
+      travelStart: opportunities.travelStart,
+      travelEnd: opportunities.travelEnd,
+      travelers: opportunities.travelers,
+    })
+    .from(quotes)
+    .innerJoin(opportunities, eq(opportunities.id, quotes.opportunityId))
+    .innerJoin(contacts, eq(contacts.id, opportunities.contactId))
+    .where(and(eq(quotes.agencyId, agencyId), opts.mine ? sql`(${opportunities.ownerId} = ${userId} or ${quotes.createdBy} = ${userId})` : undefined))
+    .orderBy(desc(quotes.number))
+    .limit(1000);
+  if (!qs.length) return { quotes: [], canSeeCosts };
+  const versions = await tx
+    .select({
+      id: quoteVersions.id,
+      quoteId: quoteVersions.quoteId,
+      version: quoteVersions.version,
+      status: quoteVersions.status,
+      clientName: quoteVersions.clientName,
+      destination: quoteVersions.destination,
+      travelStart: quoteVersions.travelStart,
+      travelEnd: quoteVersions.travelEnd,
+      travelers: quoteVersions.travelers,
+      validUntil: quoteVersions.validUntil,
+      saleCurrency: quoteVersions.saleCurrency,
+      saleTotal: quoteVersions.saleTotal,
+      sentAt: quoteVersions.sentAt,
+      decidedAt: quoteVersions.decidedAt,
+      updatedAt: quoteVersions.updatedAt,
+    })
+    .from(quoteVersions)
+    .where(and(eq(quoteVersions.agencyId, agencyId), inArray(quoteVersions.quoteId, qs.map((q) => q.id))));
+  const drafts = versions.filter((v) => v.status === "borrador");
+  // Totales y faltantes del borrador: solo para quien ve costes (Lectura no lee quote_items).
+  const facts = new Map<string, { items: number; needsRate: boolean; total: string }>();
+  if (canSeeCosts && drafts.length) {
+    const rows = await tx
+      .select({
+        versionId: quoteItems.quoteVersionId,
+        items: sql<number>`count(*)::int`,
+        total: sql<string>`coalesce(sum(${quoteItems.lineTotal}), 0)::text`,
+        currencies: sql<string[]>`array_agg(distinct ${quoteItems.costCurrency}::text)`,
+      })
+      .from(quoteItems)
+      .where(and(eq(quoteItems.agencyId, agencyId), inArray(quoteItems.quoteVersionId, drafts.map((d) => d.id))))
+      .groupBy(quoteItems.quoteVersionId);
+    const rates = await tx
+      .select({ versionId: quoteVersionCosts.quoteVersionId, rate: quoteVersionCosts.exchangeRate })
+      .from(quoteVersionCosts)
+      .where(inArray(quoteVersionCosts.quoteVersionId, drafts.map((d) => d.id)));
+    for (const d of drafts) {
+      const r = rows.find((x) => x.versionId === d.id);
+      const rate = rates.find((x) => x.versionId === d.id)?.rate ?? null;
+      const other = (r?.currencies ?? []).some((c) => c !== d.saleCurrency);
+      facts.set(d.id, { items: r?.items ?? 0, needsRate: other && !rate, total: r?.total ?? "0" });
+    }
+  }
+  return {
+    canSeeCosts,
+    quotes: qs.map((q) => {
+      const vs = versions.filter((v) => v.quoteId === q.id).sort((a, b) => b.version - a.version);
+      const main = vs.find((v) => v.status === "borrador") ?? vs[0];
+      const draftFacts = main?.status === "borrador" ? (facts.get(main.id) ?? null) : null;
+      return {
+        id: q.id,
+        number: q.number,
+        opportunityId: q.opportunityId,
+        ownerId: q.ownerId,
+        // Lo que dice la cotización (el asesor puede ajustarlo); si no, el viaje.
+        clientName: main?.clientName || q.contactName,
+        destination: main?.destination ?? q.destination,
+        travelStart: main?.travelStart ?? q.travelStart,
+        travelEnd: main?.travelEnd ?? q.travelEnd,
+        travelers: main?.travelers ?? q.travelers,
+        draftFacts: draftFacts ? { items: draftFacts.items, needsRate: draftFacts.needsRate } : null,
+        versions: vs.map((v) => ({
+          id: v.id,
+          version: v.version,
+          status: v.status,
+          validUntil: v.validUntil,
+          saleCurrency: v.saleCurrency as Currency,
+          saleTotal: v.status === "borrador" ? (facts.get(v.id)?.total ?? null) : v.saleTotal,
+          sentAt: v.sentAt,
+          decidedAt: v.decidedAt,
+          updatedAt: v.updatedAt,
+        })),
+      };
+    }),
+  };
+}
+
+/** Cuántas cotizaciones tiene cada viaje (para "Nueva cotización" desde el menú, SPEC-009 alcance 3). */
+export async function quoteCountsByOpportunity(tx: Tx, userId: string, agencyId: string): Promise<Map<string, number>> {
+  await requirePermission(tx, userId, agencyId, "crm.read");
+  const rows = await tx.select({ id: quotes.opportunityId, n: sql<number>`count(*)::int` }).from(quotes).where(eq(quotes.agencyId, agencyId)).groupBy(quotes.opportunityId);
+  return new Map(rows.map((r) => [r.id, r.n]));
 }
 
 /** Lo que falta en DraftInput para editar un paso sin tocar los otros (pantalla de 3 pasos). */

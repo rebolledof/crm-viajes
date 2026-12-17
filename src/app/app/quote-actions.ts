@@ -50,7 +50,8 @@ export async function createQuoteAction(fd: FormData): Promise<void> {
   const { user, agencyId, db } = await ctx();
   const opportunityId = str(fd, "opportunityId");
   const r = await run(() => withUser(db, user, (tx) => createQuote(tx, user.id, agencyId, { opportunityId, now: new Date() })));
-  if (!r.ok) redirect(`/app/oportunidades/${encodeURIComponent(opportunityId)}?error=${r.code}`);
+  // Desde el menú (SPEC-009 alcance 3) un error vuelve a "Nueva cotización".
+  if (!r.ok) redirect(str(fd, "from") === "menu" ? `/app/cotizaciones/nueva?error=${r.code}` : `/app/oportunidades/${encodeURIComponent(opportunityId)}?error=${r.code}`);
   revalidatePath(`/app/oportunidades/${opportunityId}`);
   redirect(`${quotePath(r.value.versionId)}?ok=cotizacion_creada`);
 }
@@ -85,40 +86,56 @@ function itemsFrom(fd: FormData): DraftItemInput[] {
   }));
 }
 
-/**
- * Guarda el paso 1 (servicios y precios) o el 2 (datos y condiciones) y va al paso que pidió la
- * persona: "Guardar" se queda, "Siguiente" avanza, "Anterior" vuelve.
- */
-export async function saveQuoteStepAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  const { user, agencyId, db } = await ctx();
-  const versionId = str(fd, "versionId");
-  const step = str(fd, "step") === "2" ? 2 : 1;
-  const goTo = ["1", "2", "3"].includes(str(fd, "goTo")) ? str(fd, "goTo") : String(step);
-  const part: DraftPart =
-    step === 1
-      ? { saleCurrency: str(fd, "saleCurrency"), exchangeRate: str(fd, "exchangeRate"), items: itemsFrom(fd) }
-      : {
-          title: str(fd, "quoteTitle"),
-          clientName: str(fd, "clientName"),
-          destination: str(fd, "destination"),
-          travelStart: str(fd, "travelStart"),
-          travelEnd: str(fd, "travelEnd"),
-          travelers: str(fd, "travelers"),
-          validUntil: str(fd, "validUntil"),
-          includes: str(fd, "includes"),
-          excludes: str(fd, "excludes"),
-          paymentTerms: str(fd, "paymentTerms"),
-          cancellationPolicy: str(fd, "cancellationPolicy"),
-          showItemPrices: str(fd, "showItemPrices") === "on",
-        };
-  const r = await run(() => withUser(db, user, (tx) => saveDraftPart(tx, user.id, agencyId, versionId, part)));
-  if (!r.ok) return failed(fd, r);
-  revalidatePath(quotePath(versionId));
-  redirect(`${quotePath(versionId)}?paso=${goTo}&ok=cotizacion_guardada`);
+/** Todo lo del cotizador de una sola pantalla (SPEC-009): servicios y condiciones. */
+function draftFrom(fd: FormData): DraftPart {
+  return {
+    saleCurrency: str(fd, "saleCurrency"),
+    exchangeRate: str(fd, "exchangeRate"),
+    items: itemsFrom(fd),
+    title: str(fd, "quoteTitle"),
+    clientName: str(fd, "clientName"),
+    destination: str(fd, "destination"),
+    travelStart: str(fd, "travelStart"),
+    travelEnd: str(fd, "travelEnd"),
+    travelers: str(fd, "travelers"),
+    validUntil: str(fd, "validUntil"),
+    includes: str(fd, "includes"),
+    excludes: str(fd, "excludes"),
+    paymentTerms: str(fd, "paymentTerms"),
+    cancellationPolicy: str(fd, "cancellationPolicy"),
+    showItemPrices: str(fd, "showItemPrices") === "on",
+  };
 }
 
-/** Paso de la cotización donde se corrige cada campo que puede impedir el envío. */
-const STEP_OF_FIELD: Record<string, string> = { items: "1", exchangeRate: "1", validUntil: "2" };
+/**
+ * "Guardar" o "Revisar y enviar" del cotizador (SPEC-009 alcance 4). "Revisar y enviar" guarda y
+ * lleva a la vista del cliente con el envío; "Guardar" se queda.
+ */
+export async function saveQuoteAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const { user, agencyId, db } = await ctx();
+  const versionId = str(fd, "versionId");
+  const r = await run(() => withUser(db, user, (tx) => saveDraftPart(tx, user.id, agencyId, versionId, draftFrom(fd))));
+  if (!r.ok) return failed(fd, r);
+  revalidatePath(quotePath(versionId));
+  redirect(str(fd, "goTo") === "cliente" ? `${quotePath(versionId)}?vista=cliente` : `${quotePath(versionId)}?ok=cotizacion_guardada`);
+}
+
+export type AutosaveResult = { ok: true; savedAt: number } | { ok: false; error: string; field?: string };
+
+/**
+ * Guardado automático (SPEC-009 alcance 4, RF-905): las mismas reglas que "Guardar", sin cambiar de
+ * página. Una versión enviada se rechaza en el servidor y en la base (AC-912).
+ */
+export async function autosaveQuoteAction(fd: FormData): Promise<AutosaveResult> {
+  const { user, agencyId, db } = await ctx();
+  const versionId = str(fd, "versionId");
+  const r = await run(() => withUser(db, user, (tx) => saveDraftPart(tx, user.id, agencyId, versionId, draftFrom(fd))));
+  if (!r.ok) {
+    const f = failed(fd, r);
+    return { ok: false, error: f.error ?? errorMessage(r.code, r.field), field: r.field };
+  }
+  return { ok: true, savedAt: Date.now() };
+}
 
 /** "Sí, enviar" en la confirmación (alcance 10). Si falta algo, dice qué y enlaza al paso. */
 export async function sendQuoteAction(_prev: FormState, fd: FormData): Promise<FormState> {
@@ -126,8 +143,8 @@ export async function sendQuoteAction(_prev: FormState, fd: FormData): Promise<F
   const versionId = str(fd, "versionId");
   const r = await run(() => withUser(db, user, (tx) => sendQuoteVersion(tx, user.id, agencyId, versionId)));
   if (!r.ok) {
-    const step = r.field ? STEP_OF_FIELD[r.field] : undefined;
-    return { error: errorMessage(r.code, r.field), field: r.field, at: Date.now(), ...(step ? { link: { href: `${quotePath(versionId)}?paso=${step}`, label: "Corregir" } } : {}) };
+    // Lo que impide enviar se corrige en el cotizador (servicios, tipo de cambio o vigencia).
+    return { error: errorMessage(r.code, r.field), field: r.field, at: Date.now(), ...(r.field ? { link: { href: quotePath(versionId), label: "Corregir" } } : {}) };
   }
   revalidatePath(quotePath(versionId));
   redirect(`${quotePath(versionId)}?ok=cotizacion_enviada`);

@@ -41,6 +41,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         { href: "/app/bandeja", label: "Bandeja", icon: "inbox", badge: inbox || undefined, badgeTone: "alert", badgeLabel: "sin responder" },
         { href: "/app/contactos", label: "Clientes", icon: "users" },
         { href: "/app/oportunidades", label: "Viajes", icon: "kanban" },
+        { href: "/app/cotizaciones", label: "Cotizaciones", icon: "file" },
         { href: "/app/tareas", label: "Tareas", icon: "check" },
       ]
     : [];
