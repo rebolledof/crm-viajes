@@ -23,6 +23,10 @@ export function UnsavedGuard({ formId }: { formId: string }) {
     const onSubmit = (e: Event) => {
       if (e.target === form()) dirty = false;
     };
+    // El cotizador se guarda solo (SPEC-009): tras un guardado automático ya no hay nada que perder.
+    const onSaved = () => {
+      dirty = false;
+    };
     const onLink = (e: MouseEvent) => {
       if (!dirty || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
       const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
@@ -44,7 +48,9 @@ export function UnsavedGuard({ formId }: { formId: string }) {
     document.addEventListener("submit", onSubmit, true);
     document.addEventListener("click", onLink, true);
     window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("cotizacion-guardada", onSaved);
     return () => {
+      document.removeEventListener("cotizacion-guardada", onSaved);
       document.removeEventListener("input", markDirty, true);
       document.removeEventListener("change", markDirty, true);
       document.removeEventListener("click", markButton, true);

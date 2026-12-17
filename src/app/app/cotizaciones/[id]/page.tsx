@@ -1,33 +1,30 @@
 import Link from "next/link";
-import { ActionForm, Checkbox, Input, Textarea } from "@/components/form";
 import { Icon } from "@/components/icons";
-import { Card, Chip, Field, Notice, PageHeader, buttonClass, linkButtonClass, secondaryButtonClass, type ChipTone } from "@/components/ui";
+import { Card, Chip, Notice, PageHeader, buttonClass, linkButtonClass, secondaryButtonClass, type ChipTone } from "@/components/ui";
 import { getDb, withUser } from "@/db/client";
 import type { Currency } from "@/domain/money";
 import { firstParams } from "@/domain/params";
 import { can } from "@/domain/permissions";
 import {
   QUOTE_STATUS_LABELS,
-  QUOTE_STEPS,
   unitLabel,
   colombiaToday,
   formatAmount,
   formatDecimal,
   formatPercent,
   formatQuoteNumber,
-  parseStep,
   sendProblems,
   type QuoteDisplayStatus,
 } from "@/domain/quotes";
 import { errorMessage } from "@/server/errors";
-import { getQuoteScreen, getSendPlan, listCatalog } from "@/server/quotes";
+import { getQuoteScreen, getQuoteSettings, getSendPlan, listCatalog } from "@/server/quotes";
 import { listStages } from "@/server/opportunities";
 import { activeMembers } from "@/server/tasks";
 import { requireActiveAgency } from "@/server/session";
 import { Flash, fecha, fechaHora, formatDay, loadOr404, type SearchParams } from "../../crm-ui";
 import { ExternalSubmit, PendingButton, UnsavedGuard } from "@/components/unsaved-guard";
-import { createNextVersionAction, saveQuoteStepAction } from "../../quote-actions";
-import { ItemsStep, type CatalogOption } from "./items-step";
+import { createNextVersionAction } from "../../quote-actions";
+import { EDITOR_FORM_ID, QuoteEditor, type CatalogOption } from "./editor";
 import { ClientAnswer, SendPanel, WinOffer } from "./send-panel";
 
 const STATUS_TONES: Record<QuoteDisplayStatus, ChipTone> = {
@@ -50,9 +47,11 @@ export default async function CotizacionPage({ params, searchParams }: { params:
   const q = await loadOr404(id, () => withUser(getDb(), user, (tx) => getQuoteScreen(tx, user.id, active.agencyId, id, now)));
   const v = q.version;
   const editable = v.status === "borrador" && can(active.role, "quotes.write") && q.canSeeCosts;
-  const step = editable ? parseStep(sp.paso) : 3;
+  // SPEC-009: un borrador se arma en una sola pantalla; "Así la verá el cliente" muestra la vista
+  // del cliente con el envío. Los enlaces viejos ?paso=3 llevan a esa vista.
+  const clientView = !editable || sp.vista === "cliente" || sp.paso === "3";
   const catalog: CatalogOption[] =
-    editable && step === 1
+    editable && !clientView
       ? (await withUser(getDb(), user, (tx) => listCatalog(tx, user.id, active.agencyId))).map((c) => ({
           id: c.id,
           description: c.description,
@@ -64,11 +63,12 @@ export default async function CotizacionPage({ params, searchParams }: { params:
           priceCurrency: c.priceCurrency,
         }))
       : [];
+  const validityDays = editable && !clientView ? (await withUser(getDb(), user, (tx) => getQuoteSettings(tx, user.id, active.agencyId))).validityDays : 0;
   const draft = q.versions.find((x) => x.status === "borrador");
   const nextNumber = (q.versions[0]?.version ?? v.version) + 1;
   const canWrite = can(active.role, "quotes.write");
   const members = await withUser(getDb(), user, (tx) => activeMembers(tx, user.id, active.agencyId));
-  const plan = editable && step === 3 ? await withUser(getDb(), user, (tx) => getSendPlan(tx, user.id, active.agencyId, v.id)) : null;
+  const plan = editable && clientView ? await withUser(getDb(), user, (tx) => getSendPlan(tx, user.id, active.agencyId, v.id)) : null;
   // Aceptada con la oportunidad abierta: se ofrece marcarla ganada (alcance 13).
   const wonStage =
     v.status === "aceptada" && q.opportunity.stageKind === "abierta" && can(active.role, "crm.write")
@@ -82,7 +82,7 @@ export default async function CotizacionPage({ params, searchParams }: { params:
         icon="file"
         eyebrow={
           <>
-            Cotización N.º {formatQuoteNumber(q.number)} · Viaje{" "}
+            <Link href="/app/cotizaciones" className={linkButtonClass}>Cotizaciones</Link> / N.º {formatQuoteNumber(q.number)} · Viaje{" "}
             <Link href={`/app/oportunidades/${q.opportunity.id}`} className={linkButtonClass}>{q.opportunity.destination || "sin destino"}</Link>
             {" · "}
             <Link href={`/app/contactos/${q.opportunity.contactId}`} className={linkButtonClass}>{q.opportunity.contactName}</Link>
@@ -91,13 +91,6 @@ export default async function CotizacionPage({ params, searchParams }: { params:
         title={v.title}
         actions={
           <>
-            {editable && step !== 3 && (
-              <span className="hidden sm:block">
-                <ExternalSubmit formId="cotizacion-paso" value="3" noValidate className={secondaryButtonClass}>
-                  <Icon name="eye" className="size-4" /> Ver como el cliente
-                </ExternalSubmit>
-              </span>
-            )}
             {v.status !== "borrador" && (
               <a href={`/app/cotizaciones/${v.id}/pdf`} className={secondaryButtonClass}>
                 <Icon name="file" className="size-4" /> Descargar PDF
@@ -142,17 +135,34 @@ export default async function CotizacionPage({ params, searchParams }: { params:
       )}
       {wonStage && <WinOffer opportunityId={q.opportunity.id} wonStageId={wonStage.id} number={q.number} version={v.version} versionId={v.id} />}
 
-      {editable && <Stepper step={step} />}
-      {editable && step !== 3 && <UnsavedGuard formId="cotizacion-paso" />}
+      <QuotePath status={q.status} editing={editable && !clientView} draft={v.status === "borrador"} />
+      {editable && <ModeSwitch clientView={clientView} versionId={v.id} />}
+      {editable && !clientView && <UnsavedGuard formId={EDITOR_FORM_ID} />}
       {!editable && q.versions.length > 1 && <VersionList q={q} />}
 
-      {editable && step === 1 && (
-        <ItemsStep
+      {editable && !clientView && (
+        <QuoteEditor
           versionId={v.id}
           saleCurrency={v.saleCurrency as Currency}
           exchangeRate={q.exchangeRate}
           minMarginPct={q.minMarginPct}
           catalog={catalog}
+          today={colombiaToday(now)}
+          validityDays={validityDays}
+          conditions={{
+            quoteTitle: v.title,
+            clientName: v.clientName,
+            destination: v.destination ?? "",
+            travelers: v.travelers == null ? "" : String(v.travelers),
+            travelStart: v.travelStart ?? "",
+            travelEnd: v.travelEnd ?? "",
+            validUntil: v.validUntil ?? "",
+            includes: v.includes ?? "",
+            excludes: v.excludes ?? "",
+            paymentTerms: v.paymentTerms ?? "",
+            cancellationPolicy: v.cancellationPolicy ?? "",
+            showItemPrices: v.showItemPrices,
+          }}
           items={q.items.map((i) => ({
             description: i.description,
             supplier: i.supplier ?? "",
@@ -165,45 +175,8 @@ export default async function CotizacionPage({ params, searchParams }: { params:
           }))}
         />
       )}
-      {editable && step === 2 && <ConditionsStep q={q} />}
-      {step === 3 && <Review q={q} editable={editable} now={now} plan={plan} canAnswer={canWrite} />}
+      {clientView && <Review q={q} editable={editable} now={now} plan={plan} canAnswer={canWrite} />}
     </div>
-  );
-}
-
-function Stepper({ step }: { step: 1 | 2 | 3 }) {
-  return (
-    <nav aria-label="Pasos de la cotización" className="rounded border border-line bg-surface px-4 py-3 shadow-[0_2px_2px_rgba(0,0,0,0.05)]">
-      <p className="text-sm font-semibold text-slate-900 sm:hidden">
-        Paso {step} de 3: <span className="font-normal">{QUOTE_STEPS[step - 1]}</span>
-      </p>
-      <ol className="hidden items-center gap-3 sm:flex">
-        {QUOTE_STEPS.map((label, i) => {
-          const n = (i + 1) as 1 | 2 | 3;
-          const current = n === step;
-          const circle = `flex size-7 items-center justify-center rounded-full border-2 text-sm ${current ? "border-accent font-bold text-accent-text" : n < step ? "border-brand bg-brand text-brand-contrast" : "border-slate-300 text-slate-600"}`;
-          // Cambiar de paso guarda lo escrito (los botones envían el formulario del paso actual).
-          const inner = (
-            <>
-              <span className={circle}>{n < step ? <Icon name="done" className="size-4" /> : n}</span>
-              <span className={current ? "font-semibold text-slate-900" : "text-slate-700"}>{label}</span>
-            </>
-          );
-          return (
-            <li key={label} className="flex items-center gap-3">
-              {i > 0 && <span className="h-px w-8 bg-slate-300" aria-hidden />}
-              {current ? (
-                <span aria-current="step" className="flex items-center gap-2 text-sm">{inner}</span>
-              ) : step === 3 ? (
-                <Link href={`?paso=${n}`} className="flex items-center gap-2 rounded text-sm hover:underline">{inner}</Link>
-              ) : (
-                <ExternalSubmit formId="cotizacion-paso" value={String(n)} noValidate className="flex items-center gap-2 rounded text-sm hover:underline">{inner}</ExternalSubmit>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
   );
 }
 
@@ -223,67 +196,6 @@ function VersionList({ q }: { q: Screen }) {
     </Card>
   );
 }
-
-function ConditionsStep({ q }: { q: Screen }) {
-  const v = q.version;
-  const today = colombiaToday(new Date());
-  return (
-    <ActionForm id="cotizacion-paso" action={saveQuoteStepAction} className="flex flex-col gap-4">
-      <input type="hidden" name="versionId" value={v.id} />
-      <input type="hidden" name="step" value="2" />
-      <Card title="Cliente y viaje" icon="plane">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Título de la cotización">
-            <Input name="quoteTitle" defaultValue={v.title} required maxLength={160} placeholder="Cartagena, 4 noches para 2 adultos" />
-          </Field>
-          <Field label="Cliente (como sale en la cotización)">
-            <Input name="clientName" defaultValue={v.clientName} required maxLength={160} />
-          </Field>
-          <Field label="Destino">
-            <Input name="destination" defaultValue={v.destination} maxLength={160} />
-          </Field>
-          <Field label="Viajeros">
-            <Input name="travelers" type="number" min={1} max={999} defaultValue={v.travelers} />
-          </Field>
-          <Field label="Salida">
-            <Input name="travelStart" type="date" defaultValue={v.travelStart} />
-          </Field>
-          <Field label="Regreso">
-            <Input name="travelEnd" type="date" defaultValue={v.travelEnd} />
-          </Field>
-        </div>
-      </Card>
-      <Card title="Condiciones" icon="note">
-        <div className="flex flex-col gap-3">
-          <Field label="Válida hasta">
-            <Input name="validUntil" type="date" min={today} defaultValue={v.validUntil} required className="max-w-48" />
-          </Field>
-          <Field label="Incluye">
-            <Textarea name="includes" defaultValue={v.includes} rows={3} maxLength={4000} placeholder="Alojamiento con desayuno, traslados, seguro de viaje…" />
-          </Field>
-          <Field label="No incluye">
-            <Textarea name="excludes" defaultValue={v.excludes} rows={3} maxLength={4000} placeholder="Gastos personales, propinas…" />
-          </Field>
-          <Field label="Forma de pago">
-            <Textarea name="paymentTerms" defaultValue={v.paymentTerms} rows={2} maxLength={4000} placeholder="50 % para reservar y el saldo 15 días antes del viaje." />
-          </Field>
-          <Field label="Política de cancelación">
-            <Textarea name="cancellationPolicy" defaultValue={v.cancellationPolicy} rows={2} maxLength={4000} />
-          </Field>
-          <Checkbox name="showItemPrices" defaultChecked={v.showItemPrices} label="Mostrar al cliente el precio de cada servicio (si lo desmarcas, solo ve el total)" />
-          <p className="text-xs text-slate-600">Los textos por defecto los define el administrador en Configuración › Cotizaciones. Lo que cambies aquí vale solo para esta cotización.</p>
-        </div>
-      </Card>
-      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
-        <button type="submit" name="goTo" value="1" formNoValidate className={secondaryButtonClass}><Icon name="left" className="size-4" /> Servicios</button>
-        <button type="submit" name="goTo" value="2" className={secondaryButtonClass}>Guardar</button>
-        <button type="submit" name="goTo" value="3" className={buttonClass}>Siguiente: revisar <Icon name="right" className="size-4" /></button>
-      </div>
-    </ActionForm>
-  );
-}
-
-const STEP_OF_FIELD: Record<string, 1 | 2> = { items: 1, exchangeRate: 1, validUntil: 2 };
 
 function Review({ q, editable, now, plan, canAnswer }: { q: Screen; editable: boolean; now: Date; plan: Awaited<ReturnType<typeof getSendPlan>> | null; canAnswer: boolean }) {
   const v = q.version;
@@ -311,7 +223,7 @@ function Review({ q, editable, now, plan, canAnswer }: { q: Screen; editable: bo
             </p>
           </div>
           {q.items.length === 0 ? (
-            <Notice>Todavía no hay servicios. {editable && <Link href="?paso=1" className="font-medium underline">Agrégalos en el paso 1</Link>}</Notice>
+            <Notice>Todavía no hay servicios. {editable && <Link href={`/app/cotizaciones/${v.id}`} className="font-medium underline">Agrégalos</Link>}</Notice>
           ) : (
             <table className="w-full text-left">
               <thead className="border-b border-slate-200 text-xs uppercase text-slate-600">
@@ -398,7 +310,7 @@ function Review({ q, editable, now, plan, canAnswer }: { q: Screen; editable: bo
                     <Icon name="alert" className="mt-0.5 size-4" />
                     <span>
                       {errorMessage(p.code, p.field)}{" "}
-                      <Link href={`?paso=${STEP_OF_FIELD[p.field] ?? 1}`} className="font-medium underline">Corregir</Link>
+                      <Link href={`/app/cotizaciones/${v.id}`} className="font-medium underline">Corregir</Link>
                     </span>
                   </li>
                 ))}
@@ -422,14 +334,63 @@ function Review({ q, editable, now, plan, canAnswer }: { q: Screen; editable: bo
               />
             )}
             <div className="mt-3 flex flex-wrap gap-2">
-              <Link href="?paso=2" className={secondaryButtonClass}><Icon name="left" className="size-4" /> Condiciones</Link>
+              <Link href={`/app/cotizaciones/${v.id}`} className={secondaryButtonClass}><Icon name="left" className="size-4" /> Seguir editando</Link>
               <Link href={`/app/oportunidades/${q.opportunity.id}`} className={secondaryButtonClass}>Volver al viaje</Link>
             </div>
           </section>
         )}
-        {canAnswer && v.status === "enviada" && <ClientAnswer versionId={v.id} version={v.version} expired={q.status === "vencida"} />}
+        {canAnswer && v.status === "enviada" && <div id="respuesta" className="scroll-mt-4"><ClientAnswer versionId={v.id} version={v.version} expired={q.status === "vencida"} /></div>}
         {!editable && v.status === "borrador" && <Notice>Esta versión está en borrador. {q.canSeeCosts ? "Solo administradores y asesores pueden cambiarla." : "Solo administradores y asesores pueden cambiarla y ver sus costes."}</Notice>}
       </aside>
+    </div>
+  );
+}
+
+/** Camino de la cotización (SPEC-009): 1 Armar → 2 Enviar → 3 Respuesta del cliente. */
+function QuotePath({ status, editing, draft }: { status: QuoteDisplayStatus; editing: boolean; draft: boolean }) {
+  if (status === "sustituida") return null;
+  const current = draft ? (editing ? 0 : 1) : status === "enviada" || status === "vencida" ? 2 : 3;
+  const steps = ["Armar", "Enviar", status === "aceptada" ? "El cliente aceptó" : status === "rechazada" ? "El cliente la rechazó" : "Respuesta del cliente"];
+  return (
+    <nav aria-label="Camino de la cotización">
+      <ol className="flex flex-wrap items-center text-xs sm:text-sm">
+        {steps.map((label, i) => {
+          const done = i < current;
+          const now = i === current;
+          return (
+            <li
+              key={label}
+              aria-current={now ? "step" : undefined}
+              className={`-mr-1 py-1.5 pr-4 pl-5 [clip-path:polygon(0_0,calc(100%-10px)_0,100%_50%,calc(100%-10px)_100%,0_100%,10px_50%)] first:pl-3 first:[clip-path:polygon(0_0,calc(100%-10px)_0,100%_50%,calc(100%-10px)_100%,0_100%)] ${now ? "bg-brand font-semibold text-brand-contrast" : done ? "bg-brand-soft text-brand-text" : "bg-slate-200 text-slate-700"}`}
+            >
+              {done && <Icon name="done" className="mr-1 inline size-3.5 align-[-2px]" />}
+              {i + 1} {label}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+/** "Editar" o "Así la verá el cliente" (SPEC-009). Pasar a la vista del cliente guarda primero. */
+function ModeSwitch({ clientView, versionId }: { clientView: boolean; versionId: string }) {
+  const base = "inline-flex items-center gap-1.5 px-3 py-1.5 text-sm";
+  const on = `${base} bg-brand font-medium text-brand-contrast`;
+  const off = `${base} text-slate-700 hover:bg-slate-100`;
+  return (
+    <div role="group" aria-label="Modo" className="flex w-full overflow-hidden rounded-md border border-slate-300 bg-surface sm:w-auto sm:self-start">
+      {clientView ? (
+        <>
+          <Link href={`/app/cotizaciones/${versionId}`} className={`${off} flex-1 justify-center sm:flex-none`}><Icon name="note" className="size-4" /> Editar</Link>
+          <span aria-current="page" className={`${on} flex-1 justify-center sm:flex-none`}><Icon name="eye" className="size-4" /> Así la verá el cliente</span>
+        </>
+      ) : (
+        <>
+          <span aria-current="page" className={`${on} flex-1 justify-center sm:flex-none`}><Icon name="note" className="size-4" /> Editar</span>
+          <ExternalSubmit formId={EDITOR_FORM_ID} value="cliente" className={`${off} flex-1 justify-center sm:flex-none`}><Icon name="eye" className="size-4" /> Así la verá el cliente</ExternalSubmit>
+        </>
+      )}
     </div>
   );
 }
