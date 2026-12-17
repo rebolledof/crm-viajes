@@ -7,13 +7,18 @@ import { getDb, withUser } from "@/db/client";
 import { LOSS_REASON_LABELS, TRIP_STATE_LABELS } from "@/domain/pipeline";
 import { can } from "@/domain/permissions";
 import { PRIORITY_LABELS } from "@/domain/tasks";
-import { whatsappAllowed } from "@/domain/whatsapp";
-import { getContactDetail, whatsappDraft } from "@/server/contacts";
+import { parseTimelineFilter, type TimelineFilter } from "@/domain/timeline";
+import { WROTE_BY } from "@/domain/trip-channels";
+import { whatsappDraft } from "@/server/contacts";
 import { getOpportunity, listStages } from "@/server/opportunities";
 import { requireActiveAgency } from "@/server/session";
-import { activeMembers, contactChannels } from "@/server/tasks";
+import { activeMembers } from "@/server/tasks";
+import { TIMELINE_PAGE, tripTimeline } from "@/server/timeline";
+import { doneOnReplyTaskIds, tripChannels } from "@/server/trip-channels";
 import { Flash, NewTaskForm, TaskItem, budget, fechaHora, formatDay, loadOr404, memberName, type SearchParams } from "../../crm-ui";
-import { WhatsappButton } from "../../contactos/whatsapp-button";
+import { Timeline } from "../../contactos/[id]/next-step";
+import type { TripTaskContext } from "../../trip-task-actions";
+import { WriteToCard } from "./write-to-card";
 import { MoveForm } from "../move-form";
 import { StagePath } from "../../stage-path";
 import { listOpportunityQuotes } from "@/server/quotes";
@@ -29,14 +34,41 @@ export default async function OportunidadPage({ params, searchParams }: { params
     withUser(getDb(), user, (tx) => Promise.all([getOpportunity(tx, user.id, active.agencyId, id), listStages(tx, user.id, active.agencyId), activeMembers(tx, user.id, active.agencyId)])),
   );
   const o = data.opp;
-  const [contact, draft, channels, quotesList] = await withUser(getDb(), user, (tx) =>
+  // SPEC-008 ③: filtro y "Ver más" de la línea de tiempo del viaje.
+  const filter = parseTimelineFilter(sp.ver);
+  const pages = Math.min(Math.max(Number.parseInt(sp.mas ?? "1", 10) || 1, 1), 20);
+  const [draft, reach, quotesList, timeline, doneOnReply] = await withUser(getDb(), user, (tx) =>
     Promise.all([
-      getContactDetail(tx, user.id, active.agencyId, o.contactId),
       whatsappDraft(tx, active.agencyId, o.contactId, o.id),
-      contactChannels(tx, user.id, active.agencyId, [o.contactId]),
+      tripChannels(tx, user.id, active.agencyId, o.id),
       listOpportunityQuotes(tx, user.id, active.agencyId, o.id, new Date()),
+      tripTimeline(tx, user.id, active.agencyId, o.id, TIMELINE_PAGE * pages, filter),
+      doneOnReplyTaskIds(tx, active.agencyId, data.openTasks.map((t) => t.id)),
     ]),
   );
+  const channels = new Map([[o.contactId, reach.channels]]);
+  const firstName = data.contactName.trim().split(/\s+/)[0] || data.contactName;
+  // SPEC-008 ①: la conversación del viaje en la Bandeja y por dónde escribió el cliente.
+  const trip: TripTaskContext = {
+    inbox: reach.inbox
+      ? {
+          href: `/app/bandeja?f=todas&c=${reach.inbox.conversationId}`,
+          // "p. m." ya termina en punto: no se agrega otro.
+          wrote: `${firstName} escribió por ${WROTE_BY[reach.inbox.channel] ?? reach.inbox.channel}${reach.inbox.firstInboundAt ? ` el ${fechaHora.format(reach.inbox.firstInboundAt)}` : ""}`.replace(/\.?$/, "."),
+        }
+      : null,
+    doneOnReply,
+    phone: reach.phone,
+    email: reach.email,
+    channels: reach.channels,
+  };
+  const timelineHref = (f: TimelineFilter, more = 1) => {
+    const q = new URLSearchParams();
+    if (f !== "todo") q.set("ver", f);
+    if (more > 1) q.set("mas", String(more));
+    const qs = q.toString();
+    return `${back}${qs ? `?${qs}` : ""}#linea-de-tiempo`;
+  };
   const canWrite = can(active.role, "crm.write");
   const now = new Date();
   const back = `/app/oportunidades/${o.id}`;
@@ -115,7 +147,7 @@ export default async function OportunidadPage({ params, searchParams }: { params
           <Card title="Qué hacer ahora" icon="check" bodyClassName="px-4">
             {next ? (
               <ul>
-                <TaskItem task={next} now={now} back={back} role={active.role} members={members} channels={channels} primary />
+                <TaskItem task={next} now={now} back={back} role={active.role} members={members} channels={channels} trip={trip} primary />
               </ul>
             ) : (
               <div className="py-4">
@@ -135,7 +167,7 @@ export default async function OportunidadPage({ params, searchParams }: { params
             <Card title={`Después (${rest.length})`} icon="list" bodyClassName="px-4">
               <ul>
                 {rest.map((t) => (
-                  <TaskItem key={t.id} task={t} now={now} back={back} role={active.role} members={members} channels={channels} />
+                  <TaskItem key={t.id} task={t} now={now} back={back} role={active.role} members={members} channels={channels} trip={trip} />
                 ))}
               </ul>
             </Card>
@@ -152,6 +184,27 @@ export default async function OportunidadPage({ params, searchParams }: { params
               </div>
             </details>
           )}
+
+          <Timeline
+            entries={timeline.entries}
+            hasMore={timeline.hasMore}
+            members={members}
+            moreHref={timelineHref(filter, pages + 1)}
+            clientName={data.contactName}
+            title="Lo que ha pasado en este viaje"
+            filters={{ current: filter, href: (f) => timelineHref(f) }}
+            empty={
+              filter === "todo"
+                ? "Todavía no hay nada en este viaje. Aquí aparecerá cada mensaje, tarea, cambio de etapa y cotización."
+                : "No hay nada de este tipo en el viaje. Toca «Todo» para ver lo demás."
+            }
+            footer={
+              <>
+                Solo lo de este viaje. Todo lo de {data.contactName} (otros viajes y mensajes sin viaje) está en{" "}
+                <Link href={`/app/contactos/${o.contactId}#linea-de-tiempo`} className="font-medium text-brand-text underline">su ficha</Link>.
+              </>
+            }
+          />
         </div>
 
         <div className="flex flex-col gap-4">
@@ -173,20 +226,7 @@ export default async function OportunidadPage({ params, searchParams }: { params
             {o.notes && <p className="mt-3 whitespace-pre-line text-sm text-slate-700">{o.notes}</p>}
           </Card>
 
-          {canWrite && (
-            <Card title="WhatsApp" icon="message">
-              {contact.phones.length === 0 ? (
-                <Notice>El cliente no tiene teléfono. Agrégalo en la ficha del cliente.</Notice>
-              ) : contact.phones.every((p) => p.unverified) ? (
-                <Notice>El teléfono llegó por el formulario web y está sin verificar. Confírmalo en la ficha del cliente para escribirle.</Notice>
-              ) : !whatsappAllowed(contact.consents) ? (
-                <Notice tone="error">El cliente retiró el permiso de WhatsApp para atención del viaje.</Notice>
-              ) : (
-                <WhatsappButton contactId={o.contactId} opportunityId={o.id} draft={draft} />
-              )}
-              <p className="mt-2 text-xs text-slate-500">El historial completo está en la ficha del cliente.</p>
-            </Card>
-          )}
+          {canWrite && <WriteToCard clientName={data.contactName} contactId={o.contactId} opportunityId={o.id} trip={trip} inboxCount={reach.inbox?.messages ?? 0} draft={draft} />}
         </div>
       </div>
     </div>
