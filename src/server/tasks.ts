@@ -152,8 +152,10 @@ export async function updateTask(tx: Tx, userId: string, agencyId: string, taskI
 /**
  * Acción de un clic de una tarea de WhatsApp o correo (SPEC-002b): rellena el mensaje con los datos
  * del contacto y devuelve el enlace. No envía nada; quien envía es el asesor. Respeta consentimientos.
+ * Con `via`, abre la tarea en ese canal aunque su tipo sea otro ("Otro canal" del viaje, SPEC-008
+ * RF-801), con las mismas validaciones.
  */
-export async function openTaskLink(tx: Tx, userId: string, agencyId: string, taskId: string): Promise<{ link: string; channel: "whatsapp" | "correo" }> {
+export async function openTaskLink(tx: Tx, userId: string, agencyId: string, taskId: string, via?: "whatsapp" | "correo"): Promise<{ link: string; channel: "whatsapp" | "correo" }> {
   await requirePermission(tx, userId, agencyId, "crm.write");
   requireIds(taskId);
   const [row] = await tx
@@ -166,11 +168,14 @@ export async function openTaskLink(tx: Tx, userId: string, agencyId: string, tas
   if (!row) throw new AppError("not_found");
   const { task } = row;
   const values = { nombre: row.contactName, agencia: row.agencyName, destino: row.destination };
-  if (task.kind === "whatsapp") {
+  // "Otro canal" solo existe para tareas de escribir o llamar (SPEC-008 alcance 4).
+  if (via && !["whatsapp", "correo", "llamada"].includes(task.kind)) throw new AppError("invalid_input");
+  const channel = via ?? task.kind;
+  if (channel === "whatsapp") {
     const message = fillMessage(task.message ?? DEFAULT_WHATSAPP_TEMPLATE, values);
     return { link: await openWhatsapp(tx, userId, agencyId, task.contactId, { message, opportunityId: task.opportunityId }), channel: "whatsapp" };
   }
-  if (task.kind !== "correo") throw new AppError("invalid_input");
+  if (channel !== "correo") throw new AppError("invalid_input");
   const email = { email: await sendableEmail(tx, agencyId, task.contactId) };
   const consents = await currentConsents(tx, task.contactId);
   if (consents.some((c) => c.channel === "correo" && c.purpose === "servicio" && c.status === "retirado")) throw new AppError("email_blocked");
