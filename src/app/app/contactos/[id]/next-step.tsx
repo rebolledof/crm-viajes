@@ -7,7 +7,7 @@ import type { Currency } from "@/domain/money";
 import { NEXT_UP_ACTION_LABELS, moreLabel, nextUpAction, nextUpTitle, type NextUpItem } from "@/domain/next-up";
 import type { Role } from "@/domain/permissions";
 import { formatAmount, formatQuoteNumber } from "@/domain/quotes";
-import { TIMELINE_TAG_LABELS, type TimelineEntry, type TimelineTag } from "@/domain/timeline";
+import { TIMELINE_FILTERS, TIMELINE_FILTER_LABELS, TIMELINE_TAG_LABELS, type TimelineEntry, type TimelineFilter, type TimelineTag } from "@/domain/timeline";
 import { toBogotaInput } from "@/domain/tasks";
 import { completeTaskAction } from "../../crm-actions";
 import { describeActivity, fechaHora, memberName, type Member } from "../../crm-ui";
@@ -123,11 +123,49 @@ function entryText(e: TimelineEntry, members: Member[]): string {
 }
 
 /** Línea de tiempo (alcance 13): lo más reciente arriba, con etiqueta, persona y hora de Colombia. */
-export function Timeline({ entries, hasMore, members, moreHref, clientName, joinNotes = {} }: { entries: TimelineEntry[]; hasMore: boolean; members: Member[]; moreHref: string; clientName: string; joinNotes?: Record<string, string> }) {
+export function Timeline({
+  entries,
+  hasMore,
+  members,
+  moreHref,
+  clientName,
+  joinNotes = {},
+  title = "Línea de tiempo",
+  empty,
+  filters,
+  footer,
+}: {
+  entries: TimelineEntry[];
+  hasMore: boolean;
+  members: Member[];
+  moreHref: string;
+  clientName: string;
+  joinNotes?: Record<string, string>;
+  /** SPEC-008: la del viaje lleva su propio título, texto vacío, filtros y pie. */
+  title?: string;
+  empty?: React.ReactNode;
+  filters?: { current: TimelineFilter; href: (f: TimelineFilter) => string };
+  footer?: React.ReactNode;
+}) {
   return (
-    <Card id="linea-de-tiempo" title="Línea de tiempo" icon="clock">
+    <Card id="linea-de-tiempo" title={title} icon="clock">
+      {filters && (
+        <nav aria-label="Filtrar la línea de tiempo" className="mb-3 flex flex-wrap gap-1.5">
+          {TIMELINE_FILTERS.map((f) => (
+            <Link
+              key={f}
+              href={filters.href(f)}
+              scroll={false}
+              aria-current={filters.current === f ? "true" : undefined}
+              className={`rounded-full border px-3 py-1 text-xs font-medium ${filters.current === f ? "border-brand bg-brand text-brand-contrast" : "border-line bg-surface text-slate-700 hover:bg-slate-50"}`}
+            >
+              {TIMELINE_FILTER_LABELS[f]}
+            </Link>
+          ))}
+        </nav>
+      )}
       {entries.length === 0 ? (
-        <p className="text-sm text-slate-600">Todavía no hay nada con {clientName}. Aquí aparecerá cada mensaje, tarea, cambio de etapa y cotización.</p>
+        <p className="text-sm text-slate-600">{empty ?? <>Todavía no hay nada con {clientName}. Aquí aparecerá cada mensaje, tarea, cambio de etapa y cotización.</>}</p>
       ) : (
         <ol className="flex flex-col text-sm">
           {entries.map((e) => {
@@ -162,6 +200,7 @@ export function Timeline({ entries, hasMore, members, moreHref, clientName, join
           <Link href={moreHref} scroll={false} className="font-medium text-brand-text hover:underline">Ver más</Link>
         </p>
       )}
+      {footer && <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-600">{footer}</p>}
     </Card>
   );
 }

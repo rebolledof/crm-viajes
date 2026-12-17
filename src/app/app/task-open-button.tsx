@@ -5,7 +5,7 @@ import { Notice } from "@/components/ui";
 import { openTaskAction, type OpenTaskState } from "./followup-actions";
 
 /** Un clic: abre WhatsApp (pestaña nueva) o el programa de correo con el mensaje de la tarea. */
-export function TaskOpenButton({ taskId, channel, back, blocked, compact, primary = true, label: forced }: { taskId: string; channel: "whatsapp" | "correo"; back: string; blocked?: string | null; compact?: boolean; primary?: boolean; label?: string }) {
+export function TaskOpenButton({ taskId, channel, back, blocked, compact, primary = true, label: forced, via }: { taskId: string; channel: "whatsapp" | "correo"; back: string; blocked?: string | null; compact?: boolean; primary?: boolean; label?: string; /** "Otro canal" del viaje (SPEC-008): abre la tarea en este canal aunque su tipo sea otro. */ via?: boolean }) {
   const [state, action, pending] = useActionState<OpenTaskState, FormData>(openTaskAction, {});
   useEffect(() => {
     if (!state.link) return;
@@ -35,6 +35,7 @@ export function TaskOpenButton({ taskId, channel, back, blocked, compact, primar
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="taskId" value={taskId} />
       <input type="hidden" name="back" value={back} />
+      {via && <input type="hidden" name="via" value={channel} />}
       <div className="flex flex-wrap items-center gap-3">
         <button title={title} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${tone}`} disabled={pending}>
           {pending ? "Abriendo…" : label}
