@@ -17,7 +17,17 @@ export function EmailButton({ contactId, opportunityId, draft }: { contactId: st
       <input type="hidden" name="contactId" value={contactId} />
       {opportunityId && <input type="hidden" name="opportunityId" value={opportunityId} />}
       <Field label="Mensaje">
-        <textarea name="message" value={text} onChange={(e) => setText(e.target.value)} required rows={3} maxLength={2000} className={inputClass} />
+        <textarea
+          name="message"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          required
+          rows={3}
+          maxLength={2000}
+          aria-invalid={state.field === "emailMessage" || undefined}
+          aria-describedby={state.error ? "correo-error" : undefined}
+          className={`${inputClass} ${state.field === "emailMessage" ? "border-red-500 bg-red-50" : ""}`}
+        />
       </Field>
       <div className="flex flex-wrap items-center gap-3">
         <button className={buttonClass} disabled={pending}>{pending ? "Abriendo…" : "Abrir correo"}</button>
@@ -27,7 +37,7 @@ export function EmailButton({ contactId, opportunityId, draft }: { contactId: st
           </a>
         )}
       </div>
-      {state.error && <Notice tone="error">{state.error}</Notice>}
+      {state.error && <div id="correo-error"><Notice tone="error">{state.error}</Notice></div>}
     </form>
   );
 }

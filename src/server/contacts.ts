@@ -298,7 +298,7 @@ export async function openEmail(
   await requirePermission(tx, userId, agencyId, "crm.write");
   const message = input.message.trim();
   requireIds(contactId, input.opportunityId);
-  if (!message || message.length > 2000) throw new AppError("invalid_input");
+  if (!message || message.length > 2000) throw fieldError("invalid_input", "emailMessage");
   const [c] = await tx.select({ fullName: contacts.fullName }).from(contacts).where(and(eq(contacts.id, contactId), eq(contacts.agencyId, agencyId)));
   if (!c) throw new AppError("not_found");
   let destination: string | null = null;

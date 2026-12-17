@@ -143,6 +143,41 @@ describe("Viaje: el canal del cliente primero y \"Otro canal\" (SPEC-008 ①)", 
   });
 });
 
+describe("Otro canal: prueba independiente (SPEC-008, H-5 y H-6)", () => {
+  it("con el teléfono sin verificar o el permiso de WhatsApp retirado, el servidor no abre WhatsApp", async () => {
+    const a = await newAgency("Viaje H6a");
+    const { contactId, opp } = await lauraWithTrip(a);
+    const task = await as(t.db, a.ana, (tx) => createTask(tx, a.ana.id, a.id, { contactId, opportunityId: opp, kind: "correo", title: "Escribir", dueAt: inHours(1), assigneeId: a.ana.id }));
+    await t.admin`update public.contact_phones set unverified = true where contact_id = ${contactId}`;
+    await expect(as(t.db, a.ana, (tx) => openTaskLink(tx, a.ana.id, a.id, task, "whatsapp"))).rejects.toMatchObject({ code: "phone_unverified" });
+    await t.admin`update public.contact_phones set unverified = false where contact_id = ${contactId}`;
+    await as(t.db, a.ana, (tx) => recordConsent(tx, a.ana.id, a.id, contactId, { channel: "whatsapp", purpose: "servicio", status: "retirado", source: "Lo pidió" }));
+    await expect(as(t.db, a.ana, (tx) => openTaskLink(tx, a.ana.id, a.id, task, "whatsapp"))).rejects.toMatchObject({ code: "whatsapp_blocked" });
+    await t.admin`update public.contact_emails set unverified = true where contact_id = ${contactId}`;
+    await expect(as(t.db, a.ana, (tx) => openTaskLink(tx, a.ana.id, a.id, task, "correo"))).rejects.toMatchObject({ code: "email_unverified" });
+  });
+
+  it("una tarea cerrada o sin canal no se abre por otro canal", async () => {
+    const a = await newAgency("Viaje H6b");
+    const { contactId, opp } = await lauraWithTrip(a);
+    const meeting = await as(t.db, a.ana, (tx) => createTask(tx, a.ana.id, a.id, { contactId, opportunityId: opp, kind: "reunion", title: "Reunión", dueAt: inHours(1), assigneeId: a.ana.id }));
+    await expect(as(t.db, a.ana, (tx) => openTaskLink(tx, a.ana.id, a.id, meeting, "correo"))).rejects.toMatchObject({ code: "invalid_input" });
+    const done = await as(t.db, a.ana, (tx) => createTask(tx, a.ana.id, a.id, { contactId, opportunityId: opp, kind: "whatsapp", title: "Hecha", dueAt: inHours(1), assigneeId: a.ana.id }));
+    await as(t.db, a.ana, (tx) => completeTask(tx, a.ana.id, a.id, done, "Listo"));
+    await expect(as(t.db, a.ana, (tx) => openTaskLink(tx, a.ana.id, a.id, done, "correo"))).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("Lectura no abre el correo desde el recuadro; un mensaje vacío marca el campo", async () => {
+    const a = await newAgency("Viaje H6c");
+    const { contactId, opp } = await lauraWithTrip(a);
+    await expect(as(t.db, a.lectura, (tx) => openEmail(tx, a.lectura.id, a.id, contactId, { message: "Hola", opportunityId: opp }))).rejects.toMatchObject({ code: "permission_denied" });
+    await expect(as(t.db, a.ana, (tx) => openEmail(tx, a.ana.id, a.id, contactId, { message: "   ", opportunityId: opp }))).rejects.toMatchObject({ code: "invalid_input", field: "emailMessage" });
+    // Sin viaje, el asunto queda sin destino.
+    const link = await as(t.db, a.ana, (tx) => openEmail(tx, a.ana.id, a.id, contactId, { message: "Hola" }));
+    expect(decodeURIComponent(link)).toContain("subject=Tu viaje con Viaje H6c");
+  });
+});
+
 describe("Viaje: recuadro \"Escribir a…\" (SPEC-008 ②)", () => {
   it("AC-805: con teléfono verificado y correo sin verificar, ofrece WhatsApp y llamar, y explica el correo", async () => {
     const a = await newAgency("Viaje 805");

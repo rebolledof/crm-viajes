@@ -81,3 +81,12 @@ describe("Filtros de la línea de tiempo del viaje (RF-805)", () => {
     }
   });
 });
+
+describe("Mensajes de error del correo (prueba independiente H-2 y H-3)", async () => {
+  const { errorMessage } = await import("../../src/server/errors");
+  it("el mensaje vacío dice qué escribir y el permiso retirado dice qué hacer", () => {
+    expect(errorMessage("invalid_input", "emailMessage")).toMatch(/Escribe el mensaje del correo/);
+    expect(errorMessage("email_blocked")).toMatch(/Usa otro canal/);
+    expect(errorMessage("whatsapp_blocked")).toMatch(/Usa otro canal/);
+  });
+});

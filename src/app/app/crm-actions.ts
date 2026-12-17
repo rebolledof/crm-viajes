@@ -116,7 +116,7 @@ export async function recordConsentAction(_prev: FormState, fd: FormData): Promi
   redirect(`/app/contactos/${id}?ok=consentimiento`);
 }
 
-export type WhatsappState = { link?: string; error?: string; at?: number };
+export type WhatsappState = { link?: string; error?: string; field?: string; at?: number };
 
 /** Registra la apertura y devuelve el enlace; el navegador lo abre en otra pestaña. */
 export async function openWhatsappAction(_prev: WhatsappState, fd: FormData): Promise<WhatsappState> {
@@ -136,7 +136,7 @@ export async function openEmailAction(_prev: WhatsappState, fd: FormData): Promi
   const contactId = str(fd, "contactId");
   const opp = opt(fd, "opportunityId");
   const r = await run(() => withUser(db, user, (tx) => openEmail(tx, user.id, agencyId, contactId, { message: str(fd, "message"), opportunityId: opp })));
-  if (!r.ok) return { error: ERROR_MESSAGES[r.code], at: Date.now() };
+  if (!r.ok) return { error: errorMessage(r.code, r.field), field: r.field, at: Date.now() };
   revalidatePath(`/app/contactos/${contactId}`);
   if (opp) revalidatePath(`/app/oportunidades/${opp}`);
   return { link: r.value, at: Date.now() };

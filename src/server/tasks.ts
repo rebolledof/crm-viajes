@@ -168,6 +168,8 @@ export async function openTaskLink(tx: Tx, userId: string, agencyId: string, tas
   if (!row) throw new AppError("not_found");
   const { task } = row;
   const values = { nombre: row.contactName, agencia: row.agencyName, destino: row.destination };
+  // "Otro canal" solo existe para tareas de escribir o llamar (SPEC-008 alcance 4).
+  if (via && !["whatsapp", "correo", "llamada"].includes(task.kind)) throw new AppError("invalid_input");
   const channel = via ?? task.kind;
   if (channel === "whatsapp") {
     const message = fillMessage(task.message ?? DEFAULT_WHATSAPP_TEMPLATE, values);

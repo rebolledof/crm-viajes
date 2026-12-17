@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Icon, type IconName } from "@/components/icons";
 import type { ContactChannels } from "@/domain/followups";
 import { telLink, tripChannelBlock, tripOtherChannels, tripPrimary, type TripChannel } from "@/domain/trip-channels";
+import { DetailsMenu } from "./details-menu";
 import { TaskOpenButton } from "./task-open-button";
 
 /** Lo que la pantalla del viaje sabe de los canales del cliente. */
@@ -68,11 +69,15 @@ function CallLink({ phone, block, primary }: { phone: string | null; block: stri
 function OtherChannels({ taskId, channels, trip, back }: { taskId: string; channels: TripChannel[]; trip: TripTaskContext; back: string }) {
   if (channels.length === 0) return null;
   return (
-    <details className="group relative">
+    <DetailsMenu
+      className="group relative"
+      summary={
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md border border-line bg-surface px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden">
         Otro canal
         <Icon name="down" className="size-4 transition-transform group-open:rotate-180" />
       </summary>
+      }
+    >
       <ul className="z-10 mt-2 flex w-72 max-w-[calc(100vw-3rem)] flex-col rounded-md border border-line bg-surface shadow-lg sm:absolute sm:right-0">
         {channels.map((ch) => {
           const block = ch === "bandeja" ? null : tripChannelBlock(ch, trip.channels);
@@ -95,6 +100,6 @@ function OtherChannels({ taskId, channels, trip, back }: { taskId: string; chann
           );
         })}
       </ul>
-    </details>
+    </DetailsMenu>
   );
 }
