@@ -7,7 +7,9 @@ import { type SessionUser } from "../../src/db/client";
 import { contactPhones, contacts, conversations, messageAttachments, messages, whatsappTemplates } from "../../src/db/schema";
 import { inboundValue, statusValue, webhookBody } from "../../src/domain/wa-cloud";
 import { acceptInvitation, createAgency, createInvitation } from "../../src/server/agencies";
-import { createContact } from "../../src/server/contacts";
+import { createContact, openEmail, openWhatsapp } from "../../src/server/contacts";
+import { createTask, openTaskLink } from "../../src/server/tasks";
+import { contactTimeline, tripTimeline } from "../../src/server/timeline";
 import { AppError, pgError } from "../../src/server/errors";
 import { createConversationOpportunity, getConversation, listConversations, replyConversation, resolveConversation, retryWhatsAppMessage } from "../../src/server/inbox";
 import {
@@ -335,6 +337,33 @@ describe("responder por WhatsApp: ventana de 24 horas, plantillas y estados (AC-
     expect(await as(t.db, a.ana, (tx) => latestWhatsAppConversation(tx, a.id, other))).toBeNull();
     const b = await newAgency("WA ficha B");
     expect(await as(t.db, b.admin, (tx) => latestWhatsAppConversation(tx, b.id, r.contactId))).toBeNull();
+  });
+
+  it("un WhatsApp que no se entregó sale así en la línea de tiempo del viaje y de la ficha, marcado Simulado", async () => {
+    const a = await newAgency("WA línea");
+    const r = await sim(a, a.ana);
+    const opp = await as(t.db, a.ana, (tx) => createConversationOpportunity(tx, a.ana.id, a.id, r.conversationId));
+    await as(t.db, a.ana, (tx) => replyConversation(tx, a.ana.id, a.id, r.conversationId, { body: "Te paso precios", via: "whatsapp" }));
+    const out = (await msgs(r.conversationId)).find((m) => m.direction === "saliente")!;
+    await as(t.db, a.ana, (tx) => tx.execute(sql`select app.whatsapp_simulate(${a.id}::uuid, ${JSON.stringify(webhookBody(statusValue(a.simPhoneId, [{ id: out.externalId!, status: "failed", to: "57300", at: new Date(), errorCode: 131026 }])))}::jsonb)`));
+    for (const tl of [
+      await as(t.db, a.ana, (tx) => tripTimeline(tx, a.ana.id, a.id, opp)),
+      await as(t.db, a.ana, (tx) => contactTimeline(tx, a.ana.id, a.id, r.contactId)),
+    ]) {
+      const sent = tl.entries.find((e) => e.source === "mensaje" && e.direction === "saliente");
+      expect(sent).toMatchObject({ deliveryStatus: "fallido", deliveryError: "131026", simulated: true, preview: "Te paso precios" });
+    }
+  });
+
+  it("a un cliente del simulador no se le abre wa.me ni el correo desde el viaje o una tarea: se le escribe en la Bandeja", async () => {
+    const a = await newAgency("WA sin wa.me");
+    const r = await sim(a, a.ana);
+    const opp = await as(t.db, a.ana, (tx) => createConversationOpportunity(tx, a.ana.id, a.id, r.conversationId));
+    await expectCode(as(t.db, a.ana, (tx) => openWhatsapp(tx, a.ana.id, a.id, r.contactId, { message: "Hola", opportunityId: opp })), "simulated_contact");
+    await expectCode(as(t.db, a.ana, (tx) => openEmail(tx, a.ana.id, a.id, r.contactId, { message: "Hola", opportunityId: opp })), "simulated_contact");
+    const task = await as(t.db, a.ana, (tx) => createTask(tx, a.ana.id, a.id, { contactId: r.contactId, opportunityId: opp, kind: "whatsapp", title: "Saludar", dueAt: new Date(Date.now() + 3600_000), assigneeId: a.ana.id }));
+    await expectCode(as(t.db, a.ana, (tx) => openTaskLink(tx, a.ana.id, a.id, task)), "simulated_contact");
+    await expectCode(as(t.db, a.ana, (tx) => openTaskLink(tx, a.ana.id, a.id, task, "correo")), "simulated_contact");
   });
 
   it("una conversación de WhatsApp se responde solo por WhatsApp, y una del formulario sigue abriendo wa.me", async () => {

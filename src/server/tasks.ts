@@ -159,7 +159,7 @@ export async function openTaskLink(tx: Tx, userId: string, agencyId: string, tas
   await requirePermission(tx, userId, agencyId, "crm.write");
   requireIds(taskId);
   const [row] = await tx
-    .select({ task: tasks, contactName: contacts.fullName, agencyName: agencies.name, destination: opportunities.destination })
+    .select({ task: tasks, contactName: contacts.fullName, simulated: contacts.simulated, agencyName: agencies.name, destination: opportunities.destination })
     .from(tasks)
     .innerJoin(contacts, eq(contacts.id, tasks.contactId))
     .innerJoin(agencies, eq(agencies.id, tasks.agencyId))
@@ -171,6 +171,7 @@ export async function openTaskLink(tx: Tx, userId: string, agencyId: string, tas
   // "Otro canal" solo existe para tareas de escribir o llamar (SPEC-008 alcance 4).
   if (via && !["whatsapp", "correo", "llamada"].includes(task.kind)) throw new AppError("invalid_input");
   const channel = via ?? task.kind;
+  if (row.simulated && (channel === "whatsapp" || channel === "correo")) throw new AppError("simulated_contact");
   if (channel === "whatsapp") {
     const message = fillMessage(task.message ?? DEFAULT_WHATSAPP_TEMPLATE, values);
     return { link: await openWhatsapp(tx, userId, agencyId, task.contactId, { message, opportunityId: task.opportunityId }), channel: "whatsapp" };

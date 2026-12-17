@@ -38,7 +38,7 @@ export function WriteToCard({ clientName, contactId, opportunityId, trip, inboxC
         <Row
           icon="inbox"
           name="Bandeja"
-          detail={trip.inbox ? <>{trip.inbox.wrote} · {inboxCount === 1 ? "1 mensaje" : `${inboxCount} mensajes`}</> : `${firstName} no ha escrito por el formulario, el chat ni el correo sobre este viaje. Cuando escriba, aparece aquí.`}
+          detail={trip.inbox ? <>{trip.inbox.wrote} · {inboxCount === 1 ? "1 mensaje" : `${inboxCount} mensajes`}</> : `${firstName} no ha escrito por WhatsApp, correo, el formulario ni el chat sobre este viaje. Cuando escriba, aparece aquí.`}
         >
           {trip.inbox && (
             <Link href={trip.inbox.href} className={`${pill} bg-brand text-brand-contrast hover:bg-brand-strong`}>

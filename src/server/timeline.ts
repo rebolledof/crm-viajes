@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNotNull, like, notInArray, or, sql, type SQL 
 import type { Tx } from "@/db/client";
 import { activities, contacts, conversations, messages, opportunities, quoteVersions, quotes } from "@/db/schema";
 import { buildNextUp } from "@/domain/next-up";
-import { TIMELINE_SKIPPED_KINDS, TIMELINE_TAG_KINDS, activityHref, activityTag, mergeTimeline, timelineSources, type TimelineEntry, type TimelineFilter } from "@/domain/timeline";
+import { TIMELINE_SKIPPED_KINDS, TIMELINE_TAG_KINDS, activityHref, activityTag, mergeTimeline, messagePreview, timelineSources, type TimelineEntry, type TimelineFilter } from "@/domain/timeline";
 import { requirePermission } from "./agencies";
 import { requireIds, AppError } from "./errors";
 import { collectNextUp } from "./next-up";
@@ -81,7 +81,7 @@ async function timelineQuery(tx: Tx, agencyId: string, scope: { contactId: strin
   const msgs = !sources.messages
     ? []
     : await tx
-        .select({ id: messages.id, at: messages.createdAt, direction: messages.direction, via: messages.via, body: messages.body, authorId: messages.authorId, conversationId: messages.conversationId, writtenName: conversations.writtenName })
+        .select({ id: messages.id, at: messages.createdAt, direction: messages.direction, via: messages.via, body: messages.body, authorId: messages.authorId, conversationId: messages.conversationId, writtenName: conversations.writtenName, kind: messages.kind, deliveryStatus: messages.deliveryStatus, deliveryError: messages.deliveryError, sentFrom: messages.sentFrom, simulated: conversations.simulated })
         .from(messages)
         .innerJoin(conversations, eq(conversations.id, messages.conversationId))
         .where(and(convScope, eq(messages.agencyId, agencyId)))
@@ -96,9 +96,14 @@ async function timelineQuery(tx: Tx, agencyId: string, scope: { contactId: strin
     href: `/app/bandeja?f=todas&c=${m.conversationId}`,
     direction: m.direction,
     via: m.via,
-    preview: m.body.length > 160 ? `${m.body.slice(0, 157)}…` : m.body,
+    preview: messagePreview(m.kind, m.body),
     writtenName: m.writtenName,
     conversationId: m.conversationId,
+    kind: m.kind,
+    deliveryStatus: m.deliveryStatus,
+    deliveryError: m.deliveryError,
+    sentFrom: m.sentFrom,
+    simulated: m.simulated,
   }));
 
   const quoteScope = "contactId" in scope ? eq(opportunities.contactId, scope.contactId) : eq(opportunities.id, scope.opportunityId);

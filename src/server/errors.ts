@@ -22,6 +22,7 @@ export const ERROR_MESSAGES = {
   last_stage_of_kind: "Debe quedar al menos una etapa activa de cada tipo (abierta, ganada y perdida).",
   stage_inactive: "Esa etapa está desactivada.",
   stage_name_taken: "Ya existe una etapa con ese nombre.",
+  simulated_contact: "Es un cliente de prueba del simulador de WhatsApp: escríbele desde su mensaje en la Bandeja.",
   whatsapp_blocked: "El cliente retiró el permiso para escribirle por WhatsApp. Usa otro canal o, si lo volvió a dar, actualiza el permiso en su ficha.",
   no_phone: "El cliente no tiene teléfono.",
   identity_reply_blocked:

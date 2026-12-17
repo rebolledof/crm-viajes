@@ -270,8 +270,10 @@ export async function openWhatsapp(
   const message = input.message.trim();
   requireIds(contactId, input.opportunityId);
   if (!message || message.length > 2000) throw new AppError("invalid_input");
-  const [c] = await tx.select({ id: contacts.id }).from(contacts).where(and(eq(contacts.id, contactId), eq(contacts.agencyId, agencyId)));
+  const [c] = await tx.select({ id: contacts.id, simulated: contacts.simulated }).from(contacts).where(and(eq(contacts.id, contactId), eq(contacts.agencyId, agencyId)));
   if (!c) throw new AppError("not_found");
+  // SPEC-007: el teléfono de un cliente del simulador es inventado; se le responde en la Bandeja.
+  if (c.simulated) throw new AppError("simulated_contact");
   const phone = { e164: await sendablePhone(tx, agencyId, contactId) };
   if (!whatsappAllowed(await currentConsents(tx, contactId))) throw new AppError("whatsapp_blocked");
   if (input.opportunityId) {
@@ -299,8 +301,9 @@ export async function openEmail(
   const message = input.message.trim();
   requireIds(contactId, input.opportunityId);
   if (!message || message.length > 2000) throw fieldError("invalid_input", "emailMessage");
-  const [c] = await tx.select({ fullName: contacts.fullName }).from(contacts).where(and(eq(contacts.id, contactId), eq(contacts.agencyId, agencyId)));
+  const [c] = await tx.select({ fullName: contacts.fullName, simulated: contacts.simulated }).from(contacts).where(and(eq(contacts.id, contactId), eq(contacts.agencyId, agencyId)));
   if (!c) throw new AppError("not_found");
+  if (c.simulated) throw new AppError("simulated_contact");
   let destination: string | null = null;
   if (input.opportunityId) {
     const [o] = await tx.select({ destination: opportunities.destination }).from(opportunities).where(and(eq(opportunities.id, input.opportunityId), eq(opportunities.contactId, contactId), eq(opportunities.agencyId, agencyId)));

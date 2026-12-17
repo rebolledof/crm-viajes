@@ -6,7 +6,9 @@ export const TIMELINE_TAG_LABELS: Record<TimelineTag, string> = { cliente: "Clie
 
 export type TimelineEntry =
   | { source: "actividad"; key: string; at: Date; actorId: string | null; tag: TimelineTag; href: string | null; kind: string; data: Record<string, unknown> }
-  | { source: "mensaje"; key: string; at: Date; actorId: string | null; tag: "mensaje"; href: string; direction: "entrante" | "saliente"; via: string; preview: string; writtenName: string | null; conversationId: string }
+  | { source: "mensaje"; key: string; at: Date; actorId: string | null; tag: "mensaje"; href: string; direction: "entrante" | "saliente"; via: string; preview: string; writtenName: string | null; conversationId: string;
+      /** SPEC-007: tipo de mensaje, estado del envío, si salió desde Gmail y si la conversación es del simulador. */
+      kind: string; deliveryStatus: string | null; deliveryError: string | null; sentFrom: string | null; simulated: boolean }
   | {
       source: "cotizacion";
       key: string;
@@ -70,3 +72,12 @@ export const TIMELINE_TAG_KINDS: Record<Exclude<TimelineTag, "cliente">, { prefi
   viaje: { prefix: ["oportunidad."], exact: ["bandeja.oportunidad"], not: [] },
   mensaje: { prefix: ["bandeja."], exact: [], not: ["bandeja.oportunidad"] },
 };
+
+const FILE_KINDS: Record<string, string> = { imagen: "una foto", audio: "un audio", video: "un video", documento: "un documento", sticker: "un sticker", ubicacion: "una ubicación", contacto: "los datos de una persona" };
+
+/** Lo que se muestra de un mensaje: su texto o, si es un archivo sin texto, qué se envió. */
+export function messagePreview(kind: string, body: string): string {
+  const text = body.length > 160 ? `${body.slice(0, 157)}…` : body;
+  if (text.trim()) return text;
+  return FILE_KINDS[kind] ? `(${FILE_KINDS[kind]})` : "(mensaje sin texto)";
+}
