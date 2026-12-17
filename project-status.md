@@ -1,9 +1,10 @@
 # Estado del proyecto
 
-Última actualización: 3 de diciembre de 2026 · Sprint S00 Arranque (19 oct a 1 nov), con S01, S02, S02b, el nuevo diseño, S03 (partes 1 y 2) y la parte 1 de S04 adelantados
+Última actualización: 17 de diciembre de 2026 · Sprint S00 Arranque (19 oct a 1 nov), con S01, S02, S02b, el nuevo diseño, S03 (partes 1 y 2) y la parte 1 de S04 adelantados
 
 ## Hecho
 
+- 17 dic 2026: SPEC-009 (menú Cotizaciones y cotizador en una sola pantalla) aprobada por Felipe el 16 dic y construida en la rama `claude/project-thread-w9mlyx`, sin migración. Prueba independiente con Sonnet: 0 altos; H-1 a H-6 corregidos. Lint, typecheck, 190 unitarias, 275 de integración y build sin errores. Falta que Felipe pruebe la vista previa y apruebe el merge (T-124). Va después del PR #14, que toca archivos cercanos.
 - 3 dic 2026: SPEC-005 (contactos unidos: aviso, confirmar, separar y ficha) y SPEC-006 (Lo que sigue: A saludo hecho al responder, B Mi día y cinco palabras, C ficha del cliente) aprobadas por Felipe. Parte A de SPEC-006 y SPEC-005 en el PR #12 (rama `claude/project-thread-lb4mjh`), probadas por otro modelo. Parte B (Mi día "Lo que sigue" y las cinco palabras) en el PR #12, probada por otro modelo. Parte C (ficha del cliente con lo que sigue y línea de tiempo) en el PR #12, probada por otro modelo. Migraciones `20261203000000_saludo_hecho_al_responder.sql`, `20261204000000_contactos_unidos.sql` y `20261205000000_lo_que_sigue.sql` aplicadas solo en PostgreSQL local; Felipe las pega en `crm-viajes-pruebas`.
 - Plan acelerado y tablero de control (https://claude.ai/artifact/FQcdn8dR5iGm41nWQQVmUf).
 - Documentación SDD base, SPEC-000 ajustada con la entrevista de la agencia y ADR 0001 aceptado.
@@ -16,7 +17,7 @@
 - S04 Cotizador, parte 1 en código (rama `claude/project-thread-1yn7j4`, desde `main`): SPEC-004 aprobada por Felipe el 5 nov 2026 con las decisiones por defecto (PDF desglosado con opción de solo total, COP o USD con tipo de cambio escrito, Lectura no ve costes, margen mínimo de 10 % como aviso). Datos, cálculo de dinero y reglas de versiones en la base; sin pantallas todavía. Migración `20261109000000_cotizador.sql` aplicada solo en PostgreSQL local. ADR 0003. Prueba independiente hecha y corregida; PR #8 fusionado en main el 5 nov 2026 (3b7ffc0).
 - S04 Cotizador, parte 2 en código (rama `claude/project-thread-1yn7j4`, PR #9): pantalla de 3 pasos, tarjeta en la oportunidad, catálogo y ajustes. Felipe aplicó `20261109000000_cotizador.sql` en `crm-viajes-pruebas` y probó la vista previa el 5 nov 2026: todo cumple salvo que un usuario revocado podía entrar a "Crea tu agencia". Corregido el 6 nov 2026 (aviso de acceso retirado y bloqueo en la base); falta que Felipe aplique `20261110000000_acceso_retirado.sql` en `crm-viajes-pruebas` antes del merge.
 - S04 Cotizador, parte 3 en código (6 nov 2026): enviar con confirmación, mover la oportunidad a "Propuesta enviada", aceptar y rechazar, historial en la oportunidad y "Cotizaciones por vencer" en Mi día. Sin migración nueva. PR #10 fusionado el 7 nov 2026 tras la prueba manual de Felipe.
-- S04 Cotizador, parte 4 en código (7 nov 2026): PDF generado al enviar y guardado (`quote_pdfs`), descarga y vista previa del borrador. Migración `20261111000000_cotizacion_pdf.sql` pendiente en `crm-viajes-pruebas` antes del merge.
+- S04 Cotizador, parte 4 en código (7 nov 2026): PDF generado al enviar y guardado (`quote_pdfs`), descarga y vista previa del borrador. Migración `20261111000000_cotizacion_pdf.sql` aplicada en `crm-viajes-pruebas` por Felipe el 7 nov 2026; PR #11 fusionado el 8 nov 2026.
 - Pruebas: 14 unitarias y 21 de integración contra PostgreSQL 16 real (aislamiento A/B, roles, invitaciones vencidas, revocadas y de otro correo, membresía revocada, auditoría, coherencia del esquema).
 
 ## Comandos verificados

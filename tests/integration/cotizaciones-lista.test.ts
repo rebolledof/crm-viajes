@@ -163,6 +163,15 @@ describe("lista de cotizaciones (SPEC-009)", () => {
     expect([...counts.keys()]).toEqual([oppB]);
   });
 
+  it("AC-907: crear desde el menú con un viaje propio toma sus datos; Lectura no puede crear", async () => {
+    const q = await as(t.db, asesorA, (tx) => createQuote(tx, asesorA.id, agencyA, { opportunityId: oppA, now: new Date() }));
+    const [v] = await t.admin`select client_name, destination, status, version from quote_versions where id = ${q.versionId}`;
+    expect(v).toMatchObject({ client_name: "Laura Pineda", destination: "Cartagena", status: "borrador", version: 1 });
+    const counts = await as(t.db, asesorA, (tx) => quoteCountsByOpportunity(tx, asesorA.id, agencyA));
+    expect(counts.get(oppA)).toBeGreaterThan(1);
+    await expect(as(t.db, lecturaA, (tx) => createQuote(tx, lecturaA.id, agencyA, { opportunityId: oppA, now: new Date() }))).rejects.toSatisfy((e: unknown) => e instanceof AppError && e.code === "permission_denied");
+  });
+
   it("AC-907: crear desde el menú con un viaje de otra agencia da «no encontrado»", async () => {
     await expect(as(t.db, asesorA, (tx) => createQuote(tx, asesorA.id, agencyA, { opportunityId: oppB, now: new Date() }))).rejects.toSatisfy((e: unknown) => e instanceof AppError && e.code === "not_found");
   });

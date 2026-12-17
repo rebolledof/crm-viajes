@@ -59,7 +59,7 @@ export default async function CotizacionesPage({ searchParams }: { searchParams:
     >
       <span className={`text-xs ${tone === "amber" ? "text-amber-900" : "text-slate-600"}`}>{label}</span>
       <span className="text-2xl font-bold text-slate-900">{n}</span>
-      <span className="truncate text-xs text-slate-600">{foot}</span>
+      <span className="text-xs break-words text-slate-600">{foot}</span>
     </Link>
   );
 
@@ -69,13 +69,23 @@ export default async function CotizacionesPage({ searchParams }: { searchParams:
         icon="file"
         title="Cotizaciones"
         actions={canWrite && (
-          <Link href="/app/cotizaciones/nueva" className={buttonClass}>
-            <Icon name="plus" className="size-4" /> Nueva cotización
-          </Link>
+          // En el celular va debajo, a lo ancho, para no apretar el texto (prueba independiente H-4).
+          <span className="hidden sm:block">
+            <Link href="/app/cotizaciones/nueva" className={buttonClass}>
+              <Icon name="plus" className="size-4" /> Nueva cotización
+            </Link>
+          </span>
         )}
       >
-        <p className="text-sm text-slate-600">Todas las cotizaciones de la agencia, de todos los viajes. Cada fila dice cuál es el siguiente paso.</p>
+        <p className="text-sm text-slate-600">{mine ? "Las cotizaciones de tus viajes y las que creaste." : "Todas las cotizaciones de la agencia, de todos los viajes."} Cada fila dice cuál es el siguiente paso.</p>
       </PageHeader>
+      {canWrite && (
+        <div className="sm:hidden">
+          <Link href="/app/cotizaciones/nueva" className={`${buttonClass} w-full`}>
+            <Icon name="plus" className="size-4" /> Nueva cotización
+          </Link>
+        </div>
+      )}
       <Flash sp={sp} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -100,12 +110,12 @@ export default async function CotizacionesPage({ searchParams }: { searchParams:
               </Link>
             ))}
           </nav>
-          <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
-            <form role="search" className="flex min-w-0 flex-1 gap-2" action="/app/cotizaciones">
+          <div className="flex w-full flex-wrap items-center gap-2 lg:ml-auto lg:w-auto">
+            <form role="search" className="flex min-w-48 flex-1 gap-2" action="/app/cotizaciones">
               {tab !== "todas" && <input type="hidden" name="ver" value={tab} />}
               {!mine && <input type="hidden" name="de" value="todos" />}
               <label htmlFor="q" className="sr-only">Buscar cotizaciones</label>
-              <input id="q" name="q" type="search" defaultValue={q} maxLength={100} placeholder="Cliente, destino o N.º" className={`${inputClass} min-w-0 flex-1 lg:w-64`} />
+              <input id="q" name="q" type="search" defaultValue={q} maxLength={100} placeholder="Cliente, destino, N.º" className={`${inputClass} min-w-0 flex-1 lg:w-64`} />
               <button className={secondaryButtonClass} aria-label="Buscar"><Icon name="search" className="size-4" /></button>
             </form>
             <nav aria-label="De quién" className="flex rounded-md border border-slate-300 bg-surface p-0.5 text-sm">

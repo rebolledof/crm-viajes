@@ -153,6 +153,14 @@ type SaveStatus = { kind: "idle" } | { kind: "pending" } | { kind: "saving" } | 
 
 const hora = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" });
 
+const INVALID_CLASSES = ["border-red-500", "bg-red-50"];
+
+/** Campo del formulario por su nombre de error ("unitPrice.2" o "validUntil"). */
+function findField(form: HTMLFormElement, field: string): Element | null {
+  const [name, idx] = field.split(".");
+  return form.querySelectorAll(`[name="${CSS.escape(name)}"]`)[Number(idx ?? 0)] ?? null;
+}
+
 /** Espera antes de guardar solo: lo suficiente para no guardar a cada letra. */
 const AUTOSAVE_MS = 2000;
 
@@ -174,6 +182,8 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
   });
   const [pick, setPick] = useState("");
   const [notice, setNotice] = useState("");
+  // Quitar no pregunta (se guarda solo), pero se puede deshacer (prueba independiente H-5).
+  const [removed, setRemoved] = useState<{ row: Row; index: number } | null>(null);
   const [save, setSave] = useState<SaveStatus>({ kind: "idle" });
 
   const parsedRate = rate.trim() ? parseExchangeRate(rate) : null;
@@ -205,6 +215,19 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
   const saving = useRef(false);
   const again = useRef(false);
   const formEl = () => document.getElementById(EDITOR_FORM_ID) as HTMLFormElement | null;
+  // El campo que impidió el guardado automático se resalta como con "Guardar" (prueba independiente H-1).
+  const marked = useRef<Element | null>(null);
+  const mark = useCallback((el: Element | null) => {
+    if (marked.current && marked.current !== el) {
+      marked.current.removeAttribute("aria-invalid");
+      marked.current.classList.remove(...INVALID_CLASSES);
+    }
+    if (el) {
+      el.setAttribute("aria-invalid", "true");
+      el.classList.add(...INVALID_CLASSES);
+    }
+    marked.current = el;
+  }, []);
 
   const runSave = useCallback(async () => {
     const form = formEl();
@@ -222,9 +245,11 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
         : false,
     );
     if (blocking) {
+      mark(blocking);
       setSave({ kind: "invalid", what: describeField(blocking) });
       return;
     }
+    mark(null);
     saving.current = true;
     const seen = edits.current;
     setSave({ kind: "saving" });
@@ -234,7 +259,10 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
         setSave({ kind: "saved", at: r.savedAt });
         // Sin cambios nuevos desde que se mandó: salir ya no pierde nada.
         if (edits.current === seen) document.dispatchEvent(new Event("cotizacion-guardada"));
-      } else setSave({ kind: "error", message: r.error });
+      } else {
+        mark(r.field ? findField(form, r.field) : null);
+        setSave({ kind: "error", message: r.error });
+      }
     } catch {
       setSave({ kind: "error", message: "No pudimos guardar: revisa tu conexión. Lo escrito sigue aquí; pulsa «Guardar» para intentarlo de nuevo." });
     } finally {
@@ -244,7 +272,7 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
         void runSave();
       }
     }
-  }, []);
+  }, [mark]);
 
   const schedule = useCallback(() => {
     edits.current += 1;
@@ -307,9 +335,22 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
       (list[Math.min(index, list.length - 1)] ?? document.getElementById("agregar-servicio"))?.focus();
     });
   const remove = (key: number, label: string, index: number) => {
+    const row = rows.find((r) => r.key === key);
     setRows((rs) => rs.filter((r) => r.key !== key));
+    if (row) setRemoved({ row: { ...row, open: false }, index });
     focusRow(index);
     setNotice(`Quitaste «${label || "servicio sin descripción"}».`);
+  };
+  const undo = () => {
+    if (!removed) return;
+    setRows((rs) => {
+      const copy = rs.slice();
+      copy.splice(Math.min(removed.index, copy.length), 0, { ...removed.row, key: nextKey++ });
+      return copy;
+    });
+    setNotice(`Volviste a poner «${removed.row.description || "el servicio"}».`);
+    setRemoved(null);
+    focusRow(removed.index);
   };
   const duplicate = (index: number) => {
     setRows((rs) => {
@@ -322,6 +363,7 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
   const addBlank = () => {
     setRows((rs) => [...rs.map((r) => ({ ...r, open: false })), blank(currency)]);
     setNotice("");
+    setRemoved(null);
     requestAnimationFrame(() => {
       const inputs = document.querySelectorAll<HTMLInputElement>('[data-servicio] input[name="description"]');
       inputs[inputs.length - 1]?.focus();
@@ -520,7 +562,14 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
               <span className="ml-auto flex items-center gap-1 text-xs text-slate-600">
                 <Icon name="lock" className="size-3.5" /> Coste y margen solo los ve la agencia
               </span>
-              {notice && <p role="status" className="w-full text-sm text-slate-700">{notice}</p>}
+              {notice && (
+                <p role="status" className="flex w-full flex-wrap items-center gap-2 text-sm text-slate-700">
+                  {notice}
+                  {removed && notice.startsWith("Quitaste") && (
+                    <button type="button" onClick={undo} className="min-h-11 rounded px-2 font-medium text-brand-text underline sm:min-h-0">Deshacer</button>
+                  )}
+                </p>
+              )}
             </footer>
           </section>
 
@@ -633,7 +682,10 @@ function EditorFields({ versionId, saleCurrency: savedCurrency, exchangeRate: sa
                 </ul>
               </div>
               <div className="flex flex-col gap-2">
-                <button type="submit" name="goTo" value="cliente" className={`${buttonClass} hidden py-2.5 lg:inline-flex`}>Revisar y enviar <Icon name="right" className="size-4" /></button>
+                {/* En el celular esta acción vive en la barra fija de abajo (prueba independiente H-6). */}
+                <div className="hidden lg:contents">
+                  <button type="submit" name="goTo" value="cliente" className={`${buttonClass} py-2.5`}>Revisar y enviar <Icon name="right" className="size-4" /></button>
+                </div>
                 <button type="submit" name="goTo" value="editar" className={secondaryButtonClass}>Guardar</button>
               </div>
               <a href={`/app/cotizaciones/${versionId}/pdf?ver=1`} target="_blank" rel="noopener" className="text-sm font-medium text-brand-text underline-offset-2 hover:underline">
@@ -724,7 +776,7 @@ function ServiceFields({ r, i, total, currency, line: l, onChange, onUp, onDown,
 
 function Action({ onClick, disabled, icon, danger, children }: { onClick: () => void; disabled?: boolean; icon: "up" | "down" | "plus" | "trash"; danger?: boolean; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={`inline-flex items-center gap-1 rounded px-2 py-1 disabled:opacity-30 ${danger ? "text-red-700 hover:bg-red-50" : "text-slate-700 hover:bg-white"}`}>
+    <button type="button" onClick={onClick} disabled={disabled} className={`inline-flex min-h-11 items-center gap-1 rounded px-2 py-1 disabled:opacity-30 sm:min-h-0 ${danger ? "text-red-700 hover:bg-red-50" : "text-slate-700 hover:bg-white"}`}>
       <Icon name={icon} className="size-4" /> {children}
     </button>
   );
