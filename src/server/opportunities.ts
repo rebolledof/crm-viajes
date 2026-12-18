@@ -1,5 +1,5 @@
 // SPEC-002 · Embudo por agencia y oportunidades.
-import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { contactEmails, contactPhones, contacts, opportunities, pipelineStages, tasks } from "@/db/schema";
 import { normalizePhone } from "@/domain/phone";
@@ -195,6 +195,30 @@ export async function updateOpportunity(tx: Tx, userId: string, agencyId: string
   await recordAudit(tx, { agencyId, actorId: userId, action: "opportunity.updated", objectType: "opportunity", objectId: opportunityId, changes: fields });
 }
 
+/** "Tomarlo" (SPEC-010): un viaje sin responsable pasa a quien lo pide. No quita un viaje a otra persona. */
+export async function takeOpportunity(tx: Tx, userId: string, agencyId: string, opportunityId: string): Promise<void> {
+  await requirePermission(tx, userId, agencyId, "crm.write");
+  requireIds(opportunityId);
+  const [before] = await tx.select().from(opportunities).where(and(eq(opportunities.id, opportunityId), eq(opportunities.agencyId, agencyId)));
+  if (!before) throw new AppError("not_found");
+  if (before.ownerId === userId) return;
+  if (before.ownerId) throw new AppError("already_owned");
+  let taken: { id: string }[];
+  try {
+    // La condición "sin responsable" va en el UPDATE: si dos personas pulsan a la vez, solo una lo toma.
+    taken = await tx
+      .update(opportunities)
+      .set({ ownerId: userId })
+      .where(and(eq(opportunities.id, opportunityId), eq(opportunities.agencyId, agencyId), isNull(opportunities.ownerId)))
+      .returning({ id: opportunities.id });
+  } catch (err) {
+    rethrowBusiness(err);
+  }
+  if (taken.length === 0) throw new AppError("already_owned");
+  await logActivity(tx, { agencyId, contactId: before.contactId, opportunityId, actorId: userId, kind: "oportunidad.responsable", data: { de: null, a: userId } });
+  await recordAudit(tx, { agencyId, actorId: userId, action: "opportunity.taken", objectType: "opportunity", objectId: opportunityId, changes: { ownerId: userId } });
+}
+
 export type MoveInput = { stageId: string; lostReason?: LossReason | null; lostNote?: string | null; wonEvidence?: string | null; reason?: string | null };
 
 /** Mueve a cualquier etapa activa, saltando las intermedias (RF-216), con las reglas de cierre. */
@@ -244,7 +268,11 @@ const nextActionSql = sql<string | null>`(select t.due_at from ${tasks} t where 
 const nextActionTitleSql = sql<string | null>`(select t.title from ${tasks} t where t.opportunity_id = ${OPP_ID} and t.status = 'abierta' order by t.due_at limit 1)`;
 
 /** Oportunidades para el tablero y la lista, con su próxima acción (RF-210). */
-export async function listOpportunities(tx: Tx, userId: string, agencyId: string, filter: { ownerId?: string; contactId?: string; q?: string } = {}) {
+/**
+ * Filtros del tablero: `ownerId` (de una persona), con `includeUnowned` también los que no tienen
+ * responsable ("Míos y sin responsable", SPEC-010), o `unownedOnly` solo esos.
+ */
+export async function listOpportunities(tx: Tx, userId: string, agencyId: string, filter: { ownerId?: string; includeUnowned?: boolean; unownedOnly?: boolean; contactId?: string; q?: string } = {}) {
   await requirePermission(tx, userId, agencyId, "crm.read");
   const term = filter.q?.trim() ?? "";
   const like = `%${term.replace(/[%_\\]/g, "\\$&")}%`;
@@ -285,7 +313,13 @@ export async function listOpportunities(tx: Tx, userId: string, agencyId: string
     .where(
       and(
         eq(opportunities.agencyId, agencyId),
-        filter.ownerId ? eq(opportunities.ownerId, filter.ownerId) : undefined,
+        filter.unownedOnly
+          ? isNull(opportunities.ownerId)
+          : filter.ownerId
+            ? filter.includeUnowned
+              ? or(eq(opportunities.ownerId, filter.ownerId), isNull(opportunities.ownerId))
+              : eq(opportunities.ownerId, filter.ownerId)
+            : undefined,
         filter.contactId ? eq(opportunities.contactId, filter.contactId) : undefined,
         search,
       ),

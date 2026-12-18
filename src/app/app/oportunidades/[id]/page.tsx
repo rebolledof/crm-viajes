@@ -15,7 +15,7 @@ import { requireActiveAgency } from "@/server/session";
 import { activeMembers } from "@/server/tasks";
 import { TIMELINE_PAGE, tripTimeline } from "@/server/timeline";
 import { doneOnReplyTaskIds, tripChannels } from "@/server/trip-channels";
-import { Flash, NewTaskForm, TaskItem, budget, fechaHora, formatDay, loadOr404, memberName, type SearchParams } from "../../crm-ui";
+import { Flash, NewTaskForm, TakeTrip, TaskItem, budget, fechaHora, formatDay, loadOr404, memberName, type SearchParams } from "../../crm-ui";
 import { Timeline } from "../../contactos/[id]/next-step";
 import type { TripTaskContext } from "../../trip-task-actions";
 import { WriteToCard } from "./write-to-card";
@@ -110,8 +110,18 @@ export default async function OportunidadPage({ params, searchParams }: { params
           {TRIP_STATE_LABELS[data.stageKind]} · {memberName(members, o.ownerId)}
           {o.closedAt && ` · cerrada el ${fechaHora.format(o.closedAt)}`}
         </p>
+
       </PageHeader>
       <Flash sp={sp} />
+      {!o.ownerId && canWrite && (
+        <div className="flex flex-col gap-2 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center">
+          <span className="min-w-0 sm:flex-1">
+            <Icon name="alert" className="mr-1 inline size-4 align-[-3px]" />
+            Nadie está a cargo de este viaje. Si lo tomas, queda a tu nombre y aparece en tus viajes.
+          </span>
+          <TakeTrip id={o.id} back={back} size="md" />
+        </div>
+      )}
 
       <Card bodyClassName="p-4 flex flex-col gap-3">
         <StagePath items={path} />

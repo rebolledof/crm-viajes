@@ -10,7 +10,7 @@ import { isPriority, isTaskKind, parseBogotaDateTime } from "@/domain/tasks";
 import { createContact, openEmail, openWhatsapp, recordConsent, updateContact, verifyContactPoint, type ContactInput } from "@/server/contacts";
 import type { FormState } from "@/components/form";
 import { AppError, CODE_FIELDS, ERROR_MESSAGES, errorMessage, type ErrorCode } from "@/server/errors";
-import { createOpportunity, createStage, moveOpportunity, reorderStages, updateOpportunity, updateStage } from "@/server/opportunities";
+import { createOpportunity, createStage, moveOpportunity, reorderStages, takeOpportunity, updateOpportunity, updateStage } from "@/server/opportunities";
 import { requireActiveAgency } from "@/server/session";
 import { cancelTask, completeTask, createTask } from "@/server/tasks";
 
@@ -177,6 +177,17 @@ export async function updateOpportunityAction(_prev: FormState, fd: FormData): P
   if (!r.ok) return failed(fd, r);
   revalidatePath(`/app/oportunidades/${id}`);
   redirect(`/app/oportunidades/${id}?ok=guardada`);
+}
+
+/** "Tomarlo" desde el tablero, la lista o la ficha (SPEC-010). Vuelve a donde estaba. */
+export async function takeOpportunityAction(fd: FormData): Promise<void> {
+  const { user, agencyId, db } = await ctx();
+  const id = str(fd, "opportunityId");
+  const to = back(fd, `/app/oportunidades/${encodeURIComponent(id)}`);
+  const r = await run(() => withUser(db, user, (tx) => takeOpportunity(tx, user.id, agencyId, id)));
+  revalidatePath("/app/oportunidades");
+  revalidatePath(`/app/oportunidades/${id}`);
+  redirect(withParam(to, r.ok ? "ok" : "error", r.ok ? "tomado" : r.code));
 }
 
 export async function moveOpportunityAction(_prev: FormState, fd: FormData): Promise<FormState> {

@@ -6,7 +6,7 @@ import { activities, auditEvents, contactPhones, contacts, opportunities, pipeli
 import { acceptInvitation, createAgency, createInvitation, revokeMembership } from "../../src/server/agencies";
 import { createContact, getContactDetail, listContacts, openWhatsapp, recordConsent, updateContact } from "../../src/server/contacts";
 import { AppError } from "../../src/server/errors";
-import { createOpportunity, createStage, getOpportunity, listOpportunities, listStages, moveOpportunity, reorderStages, updateOpportunity, updateStage } from "../../src/server/opportunities";
+import { createOpportunity, createStage, getOpportunity, listOpportunities, listStages, moveOpportunity, reorderStages, takeOpportunity, updateOpportunity, updateStage } from "../../src/server/opportunities";
 import { cancelTask, completeTask, createTask, listTasks, myDay } from "../../src/server/tasks";
 import { as, createUser, testDb } from "./helpers";
 
@@ -430,5 +430,54 @@ describe("hallazgos de la prueba independiente de S02", () => {
     expect(found.map((c) => c.id)).toContain(cId);
     const none = await as(t.db, asesorA, (tx) => listContacts(tx, asesorA.id, agencyA, "12"));
     expect(none.map((c) => c.id)).not.toContain(cId);
+  });
+});
+
+describe("SPEC-010 viajes sin responsable", () => {
+  let mine: string, unowned: string, other: string;
+  beforeAll(async () => {
+    const c = await newContact(adminA, agencyA, "Cliente Sin Responsable");
+    mine = await as(t.db, asesorA, (tx) => createOpportunity(tx, asesorA.id, agencyA, { contactId: c, ownerId: asesorA.id, destination: "Mío" }));
+    unowned = await as(t.db, adminA, (tx) => createOpportunity(tx, adminA.id, agencyA, { contactId: c, ownerId: null, destination: "Sin dueño" }));
+    other = await as(t.db, adminA, (tx) => createOpportunity(tx, adminA.id, agencyA, { contactId: c, ownerId: adminA.id, destination: "Del admin" }));
+  });
+  const ids = (u: SessionUser, filter: Parameters<typeof listOpportunities>[3]) => as(t.db, u, (tx) => listOpportunities(tx, u.id, agencyA, filter)).then((r) => r.map((o) => o.id));
+
+  it("AC-1000: «Míos y sin responsable» incluye los sin responsable y no los de otro", async () => {
+    const r = await ids(asesorA, { ownerId: asesorA.id, includeUnowned: true });
+    expect(r).toContain(mine);
+    expect(r).toContain(unowned);
+    expect(r).not.toContain(other);
+  });
+
+  it("AC-1001: «Sin responsable» trae solo esos", async () => {
+    const r = await ids(asesorA, { unownedOnly: true });
+    expect(r).toContain(unowned);
+    expect(r).not.toContain(mine);
+    expect(r).not.toContain(other);
+  });
+
+  it("AC-1004: Lectura no puede tomar un viaje", async () => {
+    await expectCode(as(t.db, lecturaA, (tx) => takeOpportunity(tx, lecturaA.id, agencyA, unowned)), "permission_denied");
+  });
+
+  it("AC-1005: un viaje de otra agencia no se encuentra", async () => {
+    await expectCode(as(t.db, adminB, (tx) => takeOpportunity(tx, adminB.id, agencyB, unowned)), "not_found");
+  });
+
+  it("AC-1002: tomar un viaje lo pone a nombre de quien lo toma, con línea de tiempo y auditoría", async () => {
+    await as(t.db, asesorA, (tx) => takeOpportunity(tx, asesorA.id, agencyA, unowned));
+    const [o] = await t.admin`select owner_id from public.opportunities where id = ${unowned}`;
+    expect(o.owner_id).toBe(asesorA.id);
+    const acts = await t.admin`select actor_id from public.activities where opportunity_id = ${unowned} and kind = 'oportunidad.responsable'`;
+    expect(acts.map((a) => a.actor_id)).toContain(asesorA.id);
+    const audit = await as(t.db, adminA, (tx) => tx.select().from(auditEvents).where(eq(auditEvents.objectId, unowned)));
+    expect(audit.some((a) => a.action === "opportunity.taken")).toBe(true);
+  });
+
+  it("AC-1003: si otra persona lo tomó antes, no cambia de responsable", async () => {
+    await expectCode(as(t.db, adminA, (tx) => takeOpportunity(tx, adminA.id, agencyA, unowned)), "already_owned");
+    const [o] = await t.admin`select owner_id from public.opportunities where id = ${unowned}`;
+    expect(o.owner_id).toBe(asesorA.id);
   });
 });
