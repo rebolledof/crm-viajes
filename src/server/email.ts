@@ -242,6 +242,8 @@ export async function sendGmailReply(
   sign: { advisor: string; agency: string },
   cfg: GmailConfig | null,
   fetchImpl: Fetch = fetch,
+  /** SPEC-011: asunto de un hilo nuevo y archivos adjuntos (el PDF de la cotización). */
+  extra: { subject?: string | null; attachments?: { filename: string; mimeType: string; data: Uint8Array }[] } = {},
 ): Promise<string | null> {
   const fail = async (code: string) => {
     await tx.execute(sql`select app.email_outbound_result(${msg.id}::uuid, null, null, null, ${code})`);
@@ -266,10 +268,12 @@ export async function sendGmailReply(
     from: acc.email,
     fromName: sign.agency,
     to,
-    subject: conv.channel === "correo" ? replySubject(conv.subject, "Tu consulta") : `Tu consulta con ${sign.agency}`,
+    // Un hilo nuevo lleva su propio asunto (SPEC-011); en un hilo de Gmail, "Re: …".
+    subject: !conv.emailThreadId && extra.subject ? extra.subject : conv.channel === "correo" ? replySubject(conv.subject, "Tu consulta") : `Tu consulta con ${sign.agency}`,
     body: `${msg.body}${emailSignature(sign.advisor, sign.agency)}`,
     inReplyTo: last?.headerId ?? null,
     messageId: headerId,
+    attachments: extra.attachments,
   });
   let sent: { id: string; threadId: string };
   try {

@@ -3,7 +3,7 @@
 // para devolver errores ligados a su campo y conservar lo escrito.
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { agencies, agencyBranding, catalogServices, contacts, memberships, opportunities, pipelineStages, quoteItems, quotePdfs, quoteSettings, quoteVersionCosts, quoteVersions, quotes } from "@/db/schema";
+import { agencies, agencyBranding, catalogServices, contacts, memberships, messages, opportunities, pipelineStages, quoteItems, quotePdfs, quoteSettings, quoteVersionCosts, quoteVersions, quotes } from "@/db/schema";
 import { createHash } from "node:crypto";
 import { renderQuotePdf, type QuotePdfData } from "./quote-pdf";
 import type { ListQuote } from "@/domain/quote-list";
@@ -28,6 +28,7 @@ import {
   sumAmounts,
   type QuoteUnit,
 } from "@/domain/quotes";
+import { quoteEmailSubject } from "@/domain/quote-send";
 import { recordAudit, requirePermission } from "./agencies";
 import { logActivity } from "./contacts";
 import { moveOpportunity } from "./opportunities";
@@ -439,6 +440,17 @@ export async function listQuotes(tx: Tx, userId: string, agencyId: string, opts:
     .from(quoteVersions)
     .where(and(eq(quoteVersions.agencyId, agencyId), inArray(quoteVersions.quoteId, qs.map((q) => q.id))));
   const drafts = versions.filter((v) => v.status === "borrador");
+  // SPEC-011: por dónde salió cada versión enviada desde el CRM (el último mensaje con su PDF).
+  const sentIds = versions.filter((v) => v.status !== "borrador").map((v) => v.id);
+  const deliveries = new Map<string, { via: "whatsapp" | "correo"; status: string | null }>();
+  if (sentIds.length) {
+    const rows = await tx
+      .selectDistinctOn([messages.quoteVersionId], { versionId: messages.quoteVersionId, via: messages.via, status: messages.deliveryStatus })
+      .from(messages)
+      .where(and(eq(messages.agencyId, agencyId), inArray(messages.quoteVersionId, sentIds)))
+      .orderBy(messages.quoteVersionId, desc(messages.createdAt), desc(messages.id));
+    for (const r of rows) if (r.versionId) deliveries.set(r.versionId, { via: r.via === "whatsapp" ? "whatsapp" : "correo", status: r.status });
+  }
   // Totales y faltantes del borrador: solo para quien ve costes (Lectura no lee quote_items).
   const facts = new Map<string, { items: number; needsRate: boolean; total: string }>();
   if (canSeeCosts && drafts.length) {
@@ -491,6 +503,7 @@ export async function listQuotes(tx: Tx, userId: string, agencyId: string, opts:
           sentAt: v.sentAt,
           decidedAt: v.decidedAt,
           updatedAt: v.updatedAt,
+          delivery: v.status === "borrador" ? undefined : (deliveries.get(v.id) ?? null),
         })),
       };
     }),
@@ -909,3 +922,36 @@ export async function getQuotePdf(tx: Tx, userId: string, agencyId: string, vers
 }
 
 const formatQuoteNumberPlain = (n: number) => String(n).padStart(4, "0");
+
+/**
+ * SPEC-011: el PDF guardado de una versión enviada o aceptada, para adjuntarlo a un mensaje. Si es
+ * de antes de la parte 4 de SPEC-004, se genera con los datos congelados y se guarda.
+ */
+export async function storedQuotePdf(tx: Tx, userId: string, agencyId: string, versionId: string): Promise<{ bytes: Uint8Array; filename: string; sha256: string }> {
+  requireIds(versionId);
+  const [row] = await tx
+    .select({ status: quoteVersions.status, version: quoteVersions.version, number: quotes.number })
+    .from(quoteVersions)
+    .innerJoin(quotes, eq(quotes.id, quoteVersions.quoteId))
+    .where(and(eq(quoteVersions.id, versionId), eq(quoteVersions.agencyId, agencyId)));
+  if (!row) throw new AppError("not_found");
+  if (row.status === "borrador") throw new AppError("quote_not_sendable");
+  const filename = `Cotizacion-${formatQuoteNumberPlain(row.number)}-v${row.version}.pdf`;
+  let [stored] = await tx.select({ pdf: quotePdfs.pdf, sha256: quotePdfs.sha256 }).from(quotePdfs).where(eq(quotePdfs.quoteVersionId, versionId));
+  if (!stored) {
+    await storeQuotePdf(tx, userId, agencyId, versionId);
+    [stored] = await tx.select({ pdf: quotePdfs.pdf, sha256: quotePdfs.sha256 }).from(quotePdfs).where(eq(quotePdfs.quoteVersionId, versionId));
+  }
+  if (!stored) throw new AppError("quote_not_sendable");
+  return { bytes: new Uint8Array(stored.pdf), filename, sha256: stored.sha256 };
+}
+
+/** Asunto del correo de la cotización cuando abre un hilo nuevo (y para reintentar). */
+export async function quoteEmailSubjectFor(tx: Tx, agencyId: string, versionId: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ number: quotes.number, destination: quoteVersions.destination, title: quoteVersions.title })
+    .from(quoteVersions)
+    .innerJoin(quotes, eq(quotes.id, quoteVersions.quoteId))
+    .where(and(eq(quoteVersions.id, versionId), eq(quoteVersions.agencyId, agencyId)));
+  return row ? quoteEmailSubject(row.number, row.destination || row.title) : null;
+}

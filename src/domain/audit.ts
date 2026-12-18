@@ -264,6 +264,12 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
           ["El viaje pasó a", str(c.etapa)],
         ]),
       };
+    case "quote.delivered":
+      // SPEC-011: el PDF salió desde el CRM con un mensaje (o se reenvió).
+      return {
+        text: `${c.reenvio ? "Reenvió" : "Mandó"} al cliente la versión ${typeof c.version === "number" ? c.version : ""} de la cotización N.º ${typeof c.numero === "number" ? formatQuoteNumber(c.numero) : ""} por ${c.via === "whatsapp" ? "WhatsApp" : "correo"}`.replace(/\s+/g, " "),
+        details: lines([["Resultado", c.no_entregado ? "No se entregó" : "Enviado"]]),
+      };
     case "quote.accepted":
     case "quote.rejected":
       return {

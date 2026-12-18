@@ -29,6 +29,7 @@ import { currentConsents, logActivity, sendableEmail, sendablePhone } from "./co
 import { AppError, fieldError, pgError, requireIds, rethrowBusiness } from "./errors";
 import { attachmentsFor, sendWhatsApp } from "./whatsapp";
 import { emailDeps, gmailReplies, sendGmailReply } from "./email";
+import { quoteEmailSubjectFor, storedQuotePdf } from "./quotes";
 
 /** Condición "sin responder": abierta y con el plazo vencido (RF-265). */
 const overdue = (now: Date) => and(eq(conversations.status, "abierta"), lt(conversations.replyDueAt, now));
@@ -241,6 +242,18 @@ async function pendingReplyEmail(tx: Tx, c: { contactId: string; writtenEmail: s
   return row.email;
 }
 
+/**
+ * A qué correo va una respuesta de esta conversación: a quien escribió por correo, o al correo
+ * confirmado del cliente; mientras no se confirme quién escribió, solo al dato con que escribió.
+ */
+export async function replyEmailFor(tx: Tx, agencyId: string, c: { contactId: string; channel: string; writtenEmail: string | null; identityStatus: string | null }): Promise<string> {
+  return c.identityStatus === "por_confirmar"
+    ? pendingReplyEmail(tx, c)
+    : c.channel === "correo" && c.writtenEmail
+      ? c.writtenEmail
+      : sendableEmail(tx, agencyId, c.contactId);
+}
+
 async function loadForUpdate(tx: Tx, agencyId: string, id: string) {
   requireIds(id);
   const [c] = await tx.select().from(conversations).where(and(eq(conversations.id, id), eq(conversations.agencyId, agencyId))).for("update");
@@ -328,7 +341,15 @@ export async function replyConversation(
   userId: string,
   agencyId: string,
   id: string,
-  input: { body: string; via: ReplyVia; template?: { id: string; params: string[] } },
+  input: {
+    body: string;
+    via: ReplyVia;
+    template?: { id: string; params: string[] };
+    /** SPEC-011: el mensaje lleva el PDF de esta versión (ya enviada); sale solo desde el CRM. */
+    quoteVersionId?: string | null;
+    /** SPEC-011: asunto si el correo abre un hilo nuevo. */
+    subject?: string | null;
+  },
 ): Promise<ReplyResult> {
   await requirePermission(tx, userId, agencyId, "crm.write");
   const body = input.body.trim();
@@ -341,6 +362,9 @@ export async function replyConversation(
   const direct = c.channel === "whatsapp";
   if (direct && input.via !== "whatsapp") throw new AppError("invalid_input");
   if (input.template && !direct) throw new AppError("invalid_input");
+  // La cotización sale desde el CRM con el PDF: por WhatsApp solo en una conversación de WhatsApp.
+  if (input.quoteVersionId && input.via === "whatsapp" && !direct) throw new AppError("quote_channel_unavailable");
+  if (input.quoteVersionId && input.via === "chat") throw new AppError("quote_channel_unavailable");
   const consents = await currentConsents(tx, c.contactId);
   const withdrawn = (ch: string) => consents.some((x) => x.channel === ch && x.purpose === "servicio" && x.status === "retirado");
   let link: string | null = null;
@@ -356,31 +380,32 @@ export async function replyConversation(
     link = whatsappLink(phone, body);
   } else {
     // SPEC-007 parte 2: un correo que llegó por Gmail se responde a quien lo escribió.
-    const email =
-      c.identityStatus === "por_confirmar"
-        ? await pendingReplyEmail(tx, c)
-        : c.channel === "correo" && c.writtenEmail
-          ? c.writtenEmail
-          : await sendableEmail(tx, agencyId, c.contactId);
+    const email = await replyEmailFor(tx, agencyId, c);
     if (withdrawn("correo")) throw new AppError("email_blocked");
     const [agency] = await tx.select({ name: agencies.name }).from(agencies).where(eq(agencies.id, agencyId));
     if (await gmailReplies(tx, agencyId)) {
       // Con Gmail conectado el correo sale desde el CRM, en el mismo hilo (RF-703): sin enlace.
       gmailTo = { email, agency: agency?.name ?? "la agencia" };
+    } else if (input.quoteVersionId) {
+      throw new AppError("gmail_not_connected");
     } else {
       link = mailtoLink(email, c.subject ? `Re: ${c.subject}` : `Tu consulta con ${agency?.name ?? "la agencia"}`, body);
     }
   }
   try {
     if (direct) {
-      ({ failed } = await sendWhatsApp(tx, userId, agencyId, c, input.template ? { templateId: input.template.id, params: input.template.params } : { body }));
+      ({ failed } = await sendWhatsApp(tx, userId, agencyId, c, input.template ? { templateId: input.template.id, params: input.template.params } : { body }, { quoteVersionId: input.quoteVersionId }));
     } else if (gmailTo) {
       const [row] = await tx
         .insert(messages)
-        .values({ agencyId, conversationId: id, direction: "saliente", via: "correo", body, authorId: userId, deliveryStatus: "enviando" })
+        .values({ agencyId, conversationId: id, direction: "saliente", via: "correo", body, authorId: userId, deliveryStatus: "enviando", quoteVersionId: input.quoteVersionId ?? null })
         .returning({ id: messages.id });
       const [me] = await tx.select({ email: memberships.email }).from(memberships).where(and(eq(memberships.agencyId, agencyId), eq(memberships.userId, userId)));
-      failed = await sendGmailReply(tx, agencyId, { id: row.id, body }, c, gmailTo.email, { advisor: displayName(me?.email ?? ""), agency: gmailTo.agency }, emailDeps.config(), emailDeps.fetch);
+      const pdf = input.quoteVersionId ? await storedQuotePdf(tx, userId, agencyId, input.quoteVersionId) : null;
+      failed = await sendGmailReply(tx, agencyId, { id: row.id, body }, c, gmailTo.email, { advisor: displayName(me?.email ?? ""), agency: gmailTo.agency }, emailDeps.config(), emailDeps.fetch, {
+        subject: input.subject ?? null,
+        attachments: pdf ? [{ filename: pdf.filename, mimeType: "application/pdf", data: pdf.bytes }] : undefined,
+      });
     } else {
       await tx.insert(messages).values({ agencyId, conversationId: id, direction: "saliente", via: input.via, body, authorId: userId });
     }
@@ -420,14 +445,21 @@ export async function retryWhatsAppMessage(tx: Tx, userId: string, agencyId: str
   await requirePermission(tx, userId, agencyId, "crm.write");
   requireIds(messageId);
   const [m] = await tx
-    .select({ conversationId: messages.conversationId, body: messages.body, status: messages.deliveryStatus, templateId: messages.templateId, params: messages.templateParams, direction: messages.direction, via: messages.via })
+    .select({ conversationId: messages.conversationId, body: messages.body, status: messages.deliveryStatus, templateId: messages.templateId, params: messages.templateParams, direction: messages.direction, via: messages.via, quoteVersionId: messages.quoteVersionId })
     .from(messages)
     .where(and(eq(messages.id, messageId), eq(messages.agencyId, agencyId)));
   if (!m || m.direction !== "saliente" || m.status !== "fallido") throw new AppError("not_found");
   const template = m.templateId ? { id: m.templateId, params: Array.isArray(m.params) ? (m.params as string[]) : [] } : undefined;
   // SPEC-007 parte 2: también un correo que Gmail no aceptó.
   const via: ReplyVia = m.via === "correo" ? "correo" : "whatsapp";
-  const r = await replyConversation(tx, userId, agencyId, m.conversationId, { body: m.body, via, template: via === "whatsapp" ? template : undefined });
+  // SPEC-011: un envío de cotización que falló se reintenta con el mismo PDF y su asunto.
+  // En un hilo nuevo vale el asunto que escribió el asesor (quedó en la conversación).
+  let subject: string | null = null;
+  if (m.quoteVersionId && via === "correo") {
+    const [c] = await tx.select({ subject: conversations.subject }).from(conversations).where(and(eq(conversations.id, m.conversationId), eq(conversations.agencyId, agencyId)));
+    subject = c?.subject?.trim() || (await quoteEmailSubjectFor(tx, agencyId, m.quoteVersionId));
+  }
+  const r = await replyConversation(tx, userId, agencyId, m.conversationId, { body: m.body, via, template: via === "whatsapp" ? template : undefined, quoteVersionId: m.quoteVersionId, subject });
   return { ...r, conversationId: m.conversationId };
 }
 

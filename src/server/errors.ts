@@ -76,6 +76,20 @@ export const ERROR_MESSAGES = {
   gmail_fallo_revision: "No se pudo revisar Gmail ahora. Si la tarjeta de Correo dice que se perdió la conexión, vuelve a conectar; si no, inténtalo en un minuto.",
   gmail_fallo_conexion: "Google no respondió bien al conectar. Espera un momento y vuelve a intentarlo.",
   quote_draft_exists: "Otra persona acaba de crear la versión nueva de esta cotización. Recarga la página para abrirla.",
+  // SPEC-011: enviar la cotización desde el CRM.
+  quote_not_sendable: "Esa versión no se puede mandar: solo se envían versiones ya enviadas o aceptadas, al cliente de su viaje.",
+  quote_channel_unavailable: "Ese canal no está disponible para mandar la cotización. Elige otro o usa «Solo congelar; lo mando yo».",
+  gmail_not_connected: "Esta agencia no tiene Gmail conectado. Un administrador lo conecta en Configuración › Canales; mientras tanto, usa «Solo congelar; lo mando yo».",
+  quote_expired_resend: "Esta versión ya venció. Para mandarla otra vez, crea una versión nueva con otra vigencia.",
+  quote_template_missing: "Pasaron 24 horas desde el último mensaje del cliente y la plantilla «cotizacion_lista» no está aprobada. Un administrador la aprueba en Plantillas de WhatsApp; mientras tanto, usa el correo o «Solo congelar; lo mando yo».",
+  quote_whatsapp_unavailable: "WhatsApp todavía no está conectado para este cliente (falta el número de Meta). Usa el correo o «Solo congelar; lo mando yo».",
+  quote_delivery_failed: "La cotización quedó enviada (congelada y con su PDF), pero el mensaje no se entregó. Abajo ves el motivo y «Reintentar».",
+  quote_identity_unconfirmed: "Primero confirma en la Bandeja que quien escribió es este cliente: la cotización lleva sus datos.",
+  quote_delivery_failed_here: "La cotización quedó enviada (congelada y con su PDF), pero el mensaje no se entregó. El motivo está debajo del mensaje; pulsa «Reintentar».",
+  quote_no_whatsapp_conversation: "El cliente no ha escrito por WhatsApp. Mándala por correo o usa «Solo congelar; lo mando yo».",
+  quote_message_required: "Escribe el mensaje que acompaña la cotización.",
+  quote_message_too_long: "El mensaje es muy largo: hasta 1.000 caracteres por WhatsApp y 4.000 por correo. Acórtalo.",
+  quote_subject_required: "Escribe el asunto del correo.",
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_MESSAGES;
@@ -192,6 +206,9 @@ export const CODE_FIELDS: Partial<Record<ErrorCode, string>> = {
   sim_phone_taken: "simPhone",
   file_too_big: "simFile",
   file_type: "simFile",
+  quote_message_required: "message",
+  quote_message_too_long: "message",
+  quote_subject_required: "subject",
 };
 
 export function isErrorCode(value: unknown): value is ErrorCode {

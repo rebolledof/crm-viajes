@@ -23,9 +23,12 @@ import { activeMembers } from "@/server/tasks";
 import { requireActiveAgency } from "@/server/session";
 import { Flash, fecha, fechaHora, formatDay, loadOr404, type SearchParams } from "../../crm-ui";
 import { ExternalSubmit, PendingButton, UnsavedGuard } from "@/components/unsaved-guard";
-import { createNextVersionAction } from "../../quote-actions";
+import { createNextVersionAction, retryQuoteDeliveryAction } from "../../quote-actions";
 import { EDITOR_FORM_ID, QuoteEditor, type CatalogOption } from "./editor";
-import { ClientAnswer, SendPanel, WinOffer } from "./send-panel";
+import { ClientAnswer, WinOffer } from "./send-panel";
+import { SendQuoteDialog, type SendQuoteExtras } from "../send-quote-dialog";
+import { DELIVERY_LABELS, deliveryErrorMessage, type DeliveryStatus } from "@/domain/wa-cloud";
+import { getQuoteDelivery, quoteSendOptions, type QuoteSendView } from "@/server/quote-send";
 
 const STATUS_TONES: Record<QuoteDisplayStatus, ChipTone> = {
   borrador: "gray",
@@ -69,6 +72,16 @@ export default async function CotizacionPage({ params, searchParams }: { params:
   const canWrite = can(active.role, "quotes.write");
   const members = await withUser(getDb(), user, (tx) => activeMembers(tx, user.id, active.agencyId));
   const plan = editable && clientView ? await withUser(getDb(), user, (tx) => getSendPlan(tx, user.id, active.agencyId, v.id)) : null;
+  // SPEC-011: por dónde se puede mandar (borrador en la vista del cliente, o enviada para reenviar).
+  const sendable = canWrite && can(active.role, "crm.write") && ((editable && clientView) || ((v.status === "enviada" && q.status !== "vencida") || v.status === "aceptada"));
+  const sendView = sendable ? await withUser(getDb(), user, (tx) => quoteSendOptions(tx, user.id, active.agencyId, v.id, { now })) : null;
+  const delivery = v.status !== "borrador" ? await withUser(getDb(), user, (tx) => getQuoteDelivery(tx, user.id, active.agencyId, v.id)) : null;
+  const extras: SendQuoteExtras = {
+    lowMargin: q.canSeeCosts && (q.lowMarginTotal || q.items.some((i) => i.lowMargin)),
+    minMarginPct: q.canSeeCosts ? q.minMarginPct : "0",
+    replaces: q.versions.find((x) => x.status === "enviada" && x.id !== v.id)?.version ?? null,
+    accepted: q.versions.find((x) => x.status === "aceptada" && x.id !== v.id)?.version ?? null,
+  };
   // Aceptada con la oportunidad abierta: se ofrece marcarla ganada (alcance 13).
   const wonStage =
     v.status === "aceptada" && q.opportunity.stageKind === "abierta" && can(active.role, "crm.write")
@@ -175,7 +188,7 @@ export default async function CotizacionPage({ params, searchParams }: { params:
           }))}
         />
       )}
-      {clientView && <Review q={q} editable={editable} now={now} plan={plan} canAnswer={canWrite} />}
+      {clientView && <Review q={q} editable={editable} now={now} plan={plan} canAnswer={canWrite} sendView={sendView} extras={extras} delivery={delivery} />}
     </div>
   );
 }
@@ -197,7 +210,27 @@ function VersionList({ q }: { q: Screen }) {
   );
 }
 
-function Review({ q, editable, now, plan, canAnswer }: { q: Screen; editable: boolean; now: Date; plan: Awaited<ReturnType<typeof getSendPlan>> | null; canAnswer: boolean }) {
+type Delivery = Awaited<ReturnType<typeof getQuoteDelivery>>;
+
+function Review({
+  q,
+  editable,
+  now,
+  plan,
+  canAnswer,
+  sendView,
+  extras,
+  delivery,
+}: {
+  q: Screen;
+  editable: boolean;
+  now: Date;
+  plan: Awaited<ReturnType<typeof getSendPlan>> | null;
+  canAnswer: boolean;
+  sendView: QuoteSendView | null;
+  extras: SendQuoteExtras;
+  delivery: Delivery;
+}) {
   const v = q.version;
   const currency = v.saleCurrency as Currency;
   const total = v.saleTotal ?? q.saleTotal;
@@ -318,31 +351,104 @@ function Review({ q, editable, now, plan, canAnswer }: { q: Screen; editable: bo
             ) : (
               <p className="mt-2 flex gap-2 text-sm text-emerald-900"><Icon name="done" className="mt-0.5 size-4" /> Está lista: tiene servicios, vigencia y tipo de cambio si hace falta.</p>
             )}
-            {plan && (
-              <SendPanel
-                versionId={v.id}
-                number={q.number}
-                version={v.version}
-                total={total}
-                currency={currency}
-                lowMargin={q.canSeeCosts && (q.lowMarginTotal || q.items.some((i) => i.lowMargin))}
-                minMarginPct={q.canSeeCosts ? q.minMarginPct : "0"}
-                plan={plan}
-                replaces={q.versions.find((x) => x.status === "enviada")?.version ?? null}
-                accepted={q.versions.find((x) => x.status === "aceptada")?.version ?? null}
-                ready={problems.length === 0}
-              />
-            )}
+            {plan &&
+              (problems.length ? (
+                <p className="mt-3 text-sm text-slate-700">
+                  Corrige lo de arriba y aparecerá el botón <strong>Enviar al cliente</strong>.
+                </p>
+              ) : (
+                sendView && (
+                  <div className="mt-3">
+                    <SendQuoteDialog
+                      view={sendView}
+                      extras={extras}
+                      from="cotizaciones"
+                      triggerClassName={`${buttonClass} w-full sm:w-auto`}
+                      trigger={<><Icon name="arrow" className="size-4" /> Enviar al cliente</>}
+                    />
+                    <p className="mt-2 text-xs text-slate-600">
+                      {sendView.recommended
+                        ? `Sale por ${sendView.recommended === "whatsapp" ? "WhatsApp" : "correo"} con el PDF y queda en la Bandeja. Puedes cambiar el canal y el mensaje antes de enviar.`
+                        : "Esta cotización no se puede mandar desde el CRM por ahora: al pulsar verás por qué y podrás congelarla para mandarla tú."}
+                    </p>
+                  </div>
+                )
+              ))}
             <div className="mt-3 flex flex-wrap gap-2">
               <Link href={`/app/cotizaciones/${v.id}`} className={secondaryButtonClass}><Icon name="left" className="size-4" /> Seguir editando</Link>
               <Link href={`/app/oportunidades/${q.opportunity.id}`} className={secondaryButtonClass}>Volver al viaje</Link>
             </div>
           </section>
         )}
+        {v.status !== "borrador" && v.status !== "sustituida" && <DeliveryCard q={q} delivery={delivery} sendView={sendView} extras={extras} />}
         {canAnswer && v.status === "enviada" && <div id="respuesta" className="scroll-mt-4"><ClientAnswer versionId={v.id} version={v.version} expired={q.status === "vencida"} /></div>}
         {!editable && v.status === "borrador" && <Notice>Esta versión está en borrador. {q.canSeeCosts ? "Solo administradores y asesores pueden cambiarla." : "Solo administradores y asesores pueden cambiarla y ver sus costes."}</Notice>}
       </aside>
     </div>
+  );
+}
+
+const quien = new Intl.DateTimeFormat("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" });
+
+/**
+ * SPEC-011 (alcance 12): por dónde y cuándo le llegó la cotización al cliente, con "Ver en la
+ * Bandeja" y "Reenviar"; si no se entregó, el aviso en ámbar con "Reintentar".
+ */
+function DeliveryCard({ q, delivery, sendView, extras }: { q: Screen; delivery: Delivery; sendView: QuoteSendView | null; extras: SendQuoteExtras }) {
+  const failed = delivery?.status === "fallido";
+  const name = q.opportunity.contactName.split(" ")[0];
+  return (
+    <section id="envio" className={`scroll-mt-4 rounded border bg-surface p-4 shadow-[0_2px_2px_rgba(0,0,0,0.05)] ${failed ? "border-amber-300" : "border-line"}`}>
+      <h2 className="font-semibold text-slate-900">{failed ? "El mensaje no se entregó" : "Enviada al cliente"}</h2>
+      {delivery ? (
+        failed ? (
+          <p className="mt-2 flex gap-2 rounded bg-amber-50 p-2.5 text-sm text-amber-900" role="status">
+            <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
+            <span>
+              La versión {q.version.version} quedó <strong>enviada</strong>, pero el {delivery.via === "whatsapp" ? "WhatsApp" : "correo"} no le llegó a {name}: {deliveryErrorMessage(delivery.error)}
+            </span>
+          </p>
+        ) : (
+          <p className="mt-2 flex gap-2 text-sm text-emerald-900">
+            <Icon name="done" className="mt-0.5 size-4 shrink-0" />
+            <span>
+              Por <strong>{delivery.via === "whatsapp" ? "WhatsApp" : "correo"}</strong> a {name}
+              {delivery.to ? ` (${delivery.to})` : ""} el {quien.format(delivery.at)}
+              <span className="block text-xs text-slate-600">{DELIVERY_LABELS[(delivery.status ?? "enviado") as DeliveryStatus]} · con el PDF y el mensaje</span>
+            </span>
+          </p>
+        )
+      ) : (
+        <p className="mt-2 text-sm text-slate-700">No se mandó desde el CRM: la descargó el asesor para mandarla por su cuenta.</p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {delivery && (
+          <Link href={`/app/bandeja?f=todas&c=${delivery.conversationId}`} className={secondaryButtonClass}>
+            <Icon name="message" className="size-4" /> Ver en la Bandeja
+          </Link>
+        )}
+        {sendView && failed && delivery && (
+          // Reintenta el mismo mensaje (texto, PDF, conversación y asunto), como en la Bandeja.
+          <form action={retryQuoteDeliveryAction}>
+            <input type="hidden" name="versionId" value={q.version.id} />
+            <input type="hidden" name="messageId" value={delivery.messageId} />
+            <PendingButton className={buttonClass}>
+              <Icon name="repeat" className="size-4" /> Reintentar
+            </PendingButton>
+          </form>
+        )}
+        {sendView && (
+          <SendQuoteDialog
+            view={sendView}
+            extras={extras}
+            from="cotizaciones"
+            triggerClassName={secondaryButtonClass}
+            trigger={<><Icon name={failed ? "send" : "repeat"} className="size-4" /> {failed ? "Cambiar canal o mensaje" : delivery ? "Reenviar" : "Enviar desde el CRM"}</>}
+          />
+        )}
+      </div>
+      {sendView && delivery && !failed && <p className="mt-2 text-xs text-slate-600">Reenviar manda el mismo PDF; no crea una versión nueva ni cambia la etapa.</p>}
+    </section>
   );
 }
 

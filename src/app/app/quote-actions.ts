@@ -9,6 +9,9 @@ import { getDb, withUser } from "@/db/client";
 import { AppError, CODE_FIELDS, errorMessage, type ErrorCode } from "@/server/errors";
 import { createNextVersion, createQuote, decideQuoteVersion, saveCatalogService, saveDraftPart, sendQuoteVersion, updateQuoteSettings, type DraftItemInput, type DraftPart } from "@/server/quotes";
 import { requireActiveAgency } from "@/server/session";
+import { sendQuoteToClient } from "@/server/quote-send";
+import { retryWhatsAppMessage } from "@/server/inbox";
+import { isUuid } from "@/domain/params";
 
 const str = (fd: FormData, k: string) => fd.get(k)?.toString() ?? "";
 const all = (fd: FormData, k: string) => fd.getAll(k).map((v) => v.toString());
@@ -148,6 +151,48 @@ export async function sendQuoteAction(_prev: FormState, fd: FormData): Promise<F
   }
   revalidatePath(quotePath(versionId));
   redirect(`${quotePath(versionId)}?ok=cotizacion_enviada`);
+}
+
+/**
+ * SPEC-011: "Enviar por WhatsApp" o "Enviar por correo" desde Cotizaciones o la Bandeja. Un borrador
+ * se congela y sale con el PDF; una enviada se reenvía. Un rechazo conserva el mensaje y el asunto.
+ */
+export async function sendQuoteToClientAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const { user, agencyId, db } = await ctx();
+  const versionId = str(fd, "versionId");
+  const conversationId = isUuid(str(fd, "conversationId")) ? str(fd, "conversationId") : null;
+  const r = await run(() =>
+    withUser(db, user, (tx) =>
+      sendQuoteToClient(tx, user.id, agencyId, versionId, { via: str(fd, "via"), conversationId, message: str(fd, `message.${str(fd, "via")}`), subject: str(fd, "subject") || null }, new Date()),
+    ),
+  );
+  if (!r.ok) {
+    const f = failed(fd, r);
+    // El campo del mensaje depende del canal elegido.
+    return f.field === "message" ? { ...f, field: `message.${str(fd, "via")}` } : f;
+  }
+  revalidatePath(quotePath(versionId));
+  revalidatePath("/app/bandeja");
+  const flag = r.value.failed ? "error=quote_delivery_failed" : "ok=cotizacion_entregada";
+  if (str(fd, "from") === "bandeja") {
+    const f = str(fd, "f");
+    redirect(`/app/bandeja?${f ? `f=${encodeURIComponent(f)}&` : ""}c=${r.value.conversationId}&${r.value.failed ? "error=quote_delivery_failed_here" : flag}`);
+  }
+  redirect(`${quotePath(versionId)}?${flag}#envio`);
+}
+
+/**
+ * SPEC-011: "Reintentar" desde la cotización vuelve a mandar el mismo mensaje que no se entregó (mismo
+ * texto, PDF, conversación y asunto), como el botón de la Bandeja. No abre otra conversación.
+ */
+export async function retryQuoteDeliveryAction(fd: FormData): Promise<void> {
+  const { user, agencyId, db } = await ctx();
+  const versionId = str(fd, "versionId");
+  const r = await run(() => withUser(db, user, (tx) => retryWhatsAppMessage(tx, user.id, agencyId, str(fd, "messageId"))));
+  revalidatePath(quotePath(versionId));
+  revalidatePath("/app/bandeja");
+  const flag = !r.ok ? `error=${r.code}` : r.value.failed ? "error=quote_delivery_failed" : "ok=cotizacion_entregada";
+  redirect(`${quotePath(versionId)}?${flag}#envio`);
 }
 
 /** "El cliente aceptó esta versión" / "El cliente la rechazó" (alcance 13). */

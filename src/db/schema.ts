@@ -342,6 +342,8 @@ export const messages = pgTable("messages", {
   emailHeaderId: text("email_header_id"),
   fullBody: text("full_body"),
   sentFrom: text("sent_from").$type<"crm" | "gmail">(),
+  // SPEC-011: versión de la cotización cuyo PDF llevó este mensaje.
+  quoteVersionId: uuid("quote_version_id"),
 });
 
 export type MessageKind = "texto" | "imagen" | "audio" | "video" | "documento" | "sticker" | "ubicacion" | "contacto" | "plantilla" | "otro";

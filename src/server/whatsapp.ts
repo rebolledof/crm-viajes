@@ -146,7 +146,15 @@ export type WaSendInput = { body: string } | { templateId: string; params: strin
  * pasadas 24 horas y una plantilla no aprobada. En el simulador, la entrega y sus estados
  * (enviado y entregado) pasan por el mismo procesador de avisos que usará Meta.
  */
-export async function sendWhatsApp(tx: Tx, userId: string, agencyId: string, conv: { id: string; writtenPhone: string | null; waUserId: string | null }, input: WaSendInput): Promise<{ messageId: string; body: string; failed: string | null }> {
+export async function sendWhatsApp(
+  tx: Tx,
+  userId: string,
+  agencyId: string,
+  conv: { id: string; writtenPhone: string | null; waUserId: string | null },
+  input: WaSendInput,
+  /** SPEC-011: el mensaje lleva el PDF de esta versión de la cotización. */
+  opts: { quoteVersionId?: string | null } = {},
+): Promise<{ messageId: string; body: string; failed: string | null }> {
   const account = await whatsappAccount(tx, agencyId);
   let body: string;
   let templateId: string | null = null;
@@ -171,7 +179,7 @@ export async function sendWhatsApp(tx: Tx, userId: string, agencyId: string, con
   try {
     const [row] = await tx
       .insert(messages)
-      .values({ agencyId, conversationId: conv.id, direction: "saliente", via: "whatsapp", body, authorId: userId, templateId, templateParams: params })
+      .values({ agencyId, conversationId: conv.id, direction: "saliente", via: "whatsapp", body, authorId: userId, templateId, templateParams: params, quoteVersionId: opts.quoteVersionId ?? null })
       .returning({ id: messages.id });
     messageId = row.id;
   } catch (err) {
@@ -304,6 +312,9 @@ export async function simulatorThread(tx: Tx, userId: string, agencyId: string, 
       attachmentKind: sql<string | null>`(select a.kind from public.message_attachments a where a.message_id = ${messages.id} limit 1)`,
       attachmentName: sql<string | null>`(select a.file_name from public.message_attachments a where a.message_id = ${messages.id} limit 1)`,
       conversationId: messages.conversationId,
+      quoteVersionId: messages.quoteVersionId,
+      quoteNumber: sql<number | null>`(select q.number from public.quote_versions v join public.quotes q on q.id = v.quote_id where v.id = ${messages.quoteVersionId})`,
+      quoteVersion: sql<number | null>`(select v.version from public.quote_versions v where v.id = ${messages.quoteVersionId})`,
     })
     .from(messages)
     .innerJoin(conversations, eq(conversations.id, messages.conversationId))
@@ -328,6 +339,8 @@ export async function simulatorThread(tx: Tx, userId: string, agencyId: string, 
       deliveryStatus: m.deliveryStatus,
       reaction: m.reaction,
       attachment: m.attachmentId ? { id: m.attachmentId, kind: m.attachmentKind ?? "documento", name: m.attachmentName } : null,
+      // SPEC-011: el PDF de la cotización que mandó la agencia (el cliente lo ve como documento).
+      quote: m.quoteVersionId ? { versionId: m.quoteVersionId, filename: `Cotizacion-${String(m.quoteNumber ?? 0).padStart(4, "0")}-v${m.quoteVersion ?? 1}.pdf` } : null,
     })),
   };
 }
