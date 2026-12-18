@@ -13,6 +13,7 @@ import { AppError, CODE_FIELDS, ERROR_MESSAGES, errorMessage, type ErrorCode } f
 import { createOpportunity, createStage, moveOpportunity, reorderStages, takeOpportunity, updateOpportunity, updateStage } from "@/server/opportunities";
 import { requireActiveAgency } from "@/server/session";
 import { cancelTask, completeTask, createTask } from "@/server/tasks";
+import { safeAppPath } from "@/domain/params";
 
 const str = (fd: FormData, k: string) => fd.get(k)?.toString() ?? "";
 const opt = (fd: FormData, k: string) => {
@@ -22,8 +23,7 @@ const opt = (fd: FormData, k: string) => {
 
 /** Ruta interna a la que volver; nunca una URL externa enviada por el formulario. */
 function back(fd: FormData, fallback: string): string {
-  const to = str(fd, "back");
-  return to.startsWith("/app/") && !to.startsWith("//") ? to : fallback;
+  return safeAppPath(str(fd, "back"), fallback);
 }
 
 function withParam(path: string, key: string, value: string): string {

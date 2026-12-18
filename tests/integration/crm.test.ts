@@ -457,6 +457,14 @@ describe("SPEC-010 viajes sin responsable", () => {
     expect(r).not.toContain(other);
   });
 
+  it("una persona concreta no incluye los sin responsable; la búsqueda se combina con el filtro (prueba independiente S-2)", async () => {
+    const r = await ids(adminA, { ownerId: asesorA.id });
+    expect(r).toContain(mine);
+    expect(r).not.toContain(unowned);
+    const q = await ids(asesorA, { ownerId: asesorA.id, includeUnowned: true, q: "Sin dueño" });
+    expect(q).toEqual([unowned]);
+  });
+
   it("AC-1004: Lectura no puede tomar un viaje", async () => {
     await expectCode(as(t.db, lecturaA, (tx) => takeOpportunity(tx, lecturaA.id, agencyA, unowned)), "permission_denied");
   });

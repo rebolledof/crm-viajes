@@ -13,3 +13,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID.test(value);
 }
+
+/**
+ * Ruta interna a la que volver después de un formulario: solo dentro de /app/, sin "..", barras
+ * invertidas ni "#" (prueba independiente SPEC-010 S-1). Si no cumple, se usa `fallback`.
+ */
+export function safeAppPath(to: string, fallback: string): string {
+  const ok = to.startsWith("/app/") && !to.startsWith("//") && !/(^|\/)\.\.?(\/|$|\?)|\\|#|%2e%2e|%5c/i.test(to);
+  return ok ? to : fallback;
+}
