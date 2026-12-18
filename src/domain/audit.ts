@@ -174,6 +174,8 @@ export function describeAudit(e: AuditEventLike, n: AuditNames = {}): AuditDescr
         text: `Creó un viaje para ${q(c.contactId ? n.contact?.(String(c.contactId)) : undefined, "un cliente")}`,
         details: lines([["Destino", str(c.destination) ?? "sin destino"], ["Etapa", str(c.stage)]]),
       };
+    case "opportunity.taken":
+      return { text: `Tomó ${opp}, que no tenía responsable, y quedó a su nombre`, details: [] };
     case "opportunity.updated":
       return {
         text: `Editó los datos ${contract("de", opp)}`,

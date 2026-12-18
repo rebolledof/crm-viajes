@@ -9,7 +9,8 @@ import { CURRENCIES, formatMoney, isCurrency } from "@/domain/money";
 import { LOSS_REASON_LABELS, isLossReason } from "@/domain/pipeline";
 import { PRIORITIES, PRIORITY_LABELS, TASK_KINDS, TASK_KIND_LABELS, dueState, isTaskKind, toBogotaInput } from "@/domain/tasks";
 import { AppError, ERROR_MESSAGES, isErrorCode } from "@/server/errors";
-import { cancelTaskAction, completeTaskAction, createTaskAction } from "./crm-actions";
+import { cancelTaskAction, completeTaskAction, createTaskAction, takeOpportunityAction } from "./crm-actions";
+import { PendingButton } from "@/components/unsaved-guard";
 import { updateTaskAction } from "./followup-actions";
 import { TaskOpenButton } from "./task-open-button";
 import { TripTaskActions, TripTaskHint, type TripTaskContext } from "./trip-task-actions";
@@ -45,6 +46,19 @@ export function memberName(members: Member[], id: string | null): string {
   return members.find((m) => m.userId === id)?.email ?? "Persona retirada";
 }
 
+/** "Sin responsable · Tomarlo" (SPEC-010): sin dueño un viaje no lo ve nadie en "Míos". */
+export function TakeTrip({ id, back, size = "sm" }: { id: string; back: string; size?: "sm" | "md" }) {
+  return (
+    <form action={takeOpportunityAction} className="inline-flex">
+      <input type="hidden" name="opportunityId" value={id} />
+      <input type="hidden" name="back" value={back} />
+      <PendingButton className={size === "md" ? buttonClass : "inline-flex min-h-9 items-center gap-1 rounded border border-brand bg-surface px-2.5 py-1 text-xs font-semibold text-brand-text hover:bg-brand-softer focus-visible:outline-2 focus-visible:outline-brand"}>
+        <Icon name="hand" className={size === "md" ? "size-4" : "size-3.5"} /> Tomarlo
+      </PendingButton>
+    </form>
+  );
+}
+
 export function budget(amount: string | null, currency: string | null): string {
   return amount && isCurrency(currency) ? formatMoney(amount, currency) : "";
 }
@@ -53,6 +67,7 @@ const OK_MESSAGES: Record<string, string> = {
   clave: "Contraseña actualizada.",
   creado: "Cliente creado.",
   guardado: "Cambios guardados.",
+  tomado: "Ahora eres responsable de este viaje.",
   verificado: "Dato confirmado. Ya se puede usar para escribirle al cliente.",
   consentimiento: "Consentimiento registrado.",
   creada: "Creada.",
