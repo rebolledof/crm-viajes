@@ -222,6 +222,8 @@ export function buildRawEmail(input: {
   inReplyTo?: string | null;
   references?: string | null;
   messageId: string;
+  /** SPEC-011: archivos adjuntos (el PDF de la cotización). */
+  attachments?: { filename: string; mimeType: string; data: Uint8Array }[];
 }): string {
   const hdr = (v: string | null | undefined) => (v ? v.replace(/[\r\n]+/g, " ").trim().slice(0, 1800) : null);
   const lines = [
@@ -232,9 +234,35 @@ export function buildRawEmail(input: {
     input.inReplyTo ? `In-Reply-To: ${hdr(input.inReplyTo)}` : null,
     input.inReplyTo || input.references ? `References: ${hdr([input.references, input.inReplyTo].filter(Boolean).join(" "))}` : null,
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
   ].filter((l): l is string => !!l);
-  const body = Buffer.from(input.body.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64").replace(/.{76}/g, "$&\r\n");
-  return Buffer.from(`${lines.join("\r\n")}\r\n\r\n${body}`, "utf8").toString("base64url");
+  const b64 = (data: Buffer) => data.toString("base64").replace(/.{76}/g, "$&\r\n");
+  const body = b64(Buffer.from(input.body.replace(/\r?\n/g, "\r\n"), "utf8"));
+  const textPart = ["Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64"];
+  const files = input.attachments ?? [];
+  if (!files.length) return Buffer.from(`${[...lines, ...textPart].join("\r\n")}\r\n\r\n${body}`, "utf8").toString("base64url");
+  // Con adjuntos: multipart/mixed con el texto primero y cada archivo en base64.
+  // Ninguna línea en base64 contiene "_" ni empieza con "--": el separador no puede chocar con el contenido.
+  const boundary = "=_crm_mixed_part_=";
+  const parts = [
+    `--${boundary}\r\n${textPart.join("\r\n")}\r\n\r\n${body}`,
+    ...files.map((f) => {
+      const name = attachmentName(f.filename);
+      if (!/^[a-z]+\/[a-z0-9.+-]+$/i.test(f.mimeType)) throw new Error("bad_mime");
+      return [
+        `--${boundary}`,
+        `Content-Type: ${f.mimeType}; name="${name}"`,
+        `Content-Disposition: attachment; filename="${name}"`,
+        "Content-Transfer-Encoding: base64",
+        "",
+        b64(Buffer.from(f.data)),
+      ].join("\r\n");
+    }),
+  ];
+  return Buffer.from(`${[...lines, `Content-Type: multipart/mixed; boundary="${boundary}"`].join("\r\n")}\r\n\r\n${parts.join("\r\n")}\r\n--${boundary}--\r\n`, "utf8").toString("base64url");
+}
+
+/** Nombre de archivo seguro para el encabezado: sin comillas, saltos ni rutas; tildes en RFC 2047. */
+function attachmentName(filename: string): string {
+  const clean = filename.replace(/[\r\n"\\/]+/g, "").trim().slice(0, 120) || "archivo";
+  return encodeHeader(clean);
 }

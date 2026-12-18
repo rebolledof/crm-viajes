@@ -5,7 +5,7 @@ import { getDb, withUser } from "@/db/client";
 import type { Currency } from "@/domain/money";
 import { firstParams } from "@/domain/params";
 import { can } from "@/domain/permissions";
-import { QUOTE_TABS, QUOTE_TAB_LABELS, matchesSearch, parseQuoteTab, sortRows, tiles, toRow, type QuoteRow, type QuoteTab, type Sums } from "@/domain/quote-list";
+import { QUOTE_TABS, QUOTE_TAB_LABELS, deliveryLine, matchesSearch, parseQuoteTab, sortRows, tiles, toRow, type QuoteRow, type QuoteTab, type Sums } from "@/domain/quote-list";
 import { QUOTE_STATUS_LABELS, formatAmount, formatQuoteNumber, type QuoteDisplayStatus } from "@/domain/quotes";
 import { listQuotes } from "@/server/quotes";
 import { requireActiveAgency } from "@/server/session";
@@ -210,10 +210,13 @@ function StatusCell({ r }: { r: QuoteRow }) {
       : r.main.sentAt
         ? `enviada ${fechaHora.format(r.main.sentAt)}`
         : "";
+  // SPEC-011: por dónde le llegó (o "la mandó el asesor").
+  const how = !r.draft && r.main.delivery !== undefined ? deliveryLine(r.main.delivery) : null;
   return (
     <div className="flex flex-col items-start gap-0.5">
       <Chip tone={TONES[r.displayStatus]}>{QUOTE_STATUS_LABELS[r.displayStatus]} · v{r.main.version}</Chip>
       {when && <span className="text-xs text-slate-600">{when}</span>}
+      {how && <span className={`text-xs ${r.main.delivery?.status === "fallido" ? "font-medium text-amber-800" : "text-slate-600"}`}>{how}</span>}
     </div>
   );
 }

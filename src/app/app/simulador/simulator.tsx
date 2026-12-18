@@ -20,6 +20,7 @@ type Msg = {
   deliveryStatus: string | null;
   reaction: string | null;
   attachment: { id: string; kind: string; name: string | null } | null;
+  quote?: { versionId: string; filename: string } | null;
 };
 type Thread = { contact: { id: string; name: string; phone: string | null }; conversationId: string | null; messages: Msg[] };
 
@@ -165,6 +166,11 @@ export function Simulator({
               const mine = m.direction === "entrante"; // Lo que escribió el cliente (tú).
               return (
                 <div key={m.id} className={`relative max-w-[85%] rounded-lg px-2.5 py-1.5 text-sm shadow-sm ${mine ? "self-end bg-sky-100" : "self-start bg-white"} ${m.reaction ? "mb-3" : ""}`}>
+                  {m.quote && (
+                    <a href={`/app/cotizaciones/${m.quote.versionId}/pdf?ver=1`} target="_blank" rel="noopener noreferrer" className="mb-1 flex items-center gap-2 rounded bg-white/70 p-1.5 text-xs font-medium text-slate-800">
+                      <span className="rounded bg-red-100 px-1 py-0.5 text-[10px] font-bold text-red-800">PDF</span> {m.quote.filename}
+                    </a>
+                  )}
                   {m.attachment && (
                     <a href={`/app/adjuntos/${m.attachment.id}`} target="_blank" rel="noopener noreferrer" className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-700 underline">
                       <Icon name="paperclip" className="size-3.5" /> {m.attachment.name ?? m.attachment.kind}

@@ -1,102 +1,16 @@
-// SPEC-004 parte 3: enviar (alcance 10), respuesta del cliente (alcance 13) y ofrecer marcar la
-// oportunidad como ganada cuando el cliente acepta.
+// SPEC-004 parte 3: respuesta del cliente (alcance 13) y ofrecer marcar la oportunidad como ganada
+// cuando el cliente acepta. El envío está en ../send-quote-dialog.tsx (SPEC-011).
 import Link from "next/link";
 import { ActionForm, Input } from "@/components/form";
 import { CancelDialogButton, ConfirmDialog } from "@/components/confirm-dialog";
 import { Icon } from "@/components/icons";
 import { Field, buttonClass, secondaryButtonClass } from "@/components/ui";
 import { PendingButton } from "@/components/unsaved-guard";
-import type { Currency } from "@/domain/money";
-import { formatAmount, formatDecimal, formatQuoteNumber } from "@/domain/quotes";
-import type { getSendPlan } from "@/server/quotes";
+import { formatQuoteNumber } from "@/domain/quotes";
 import { moveOpportunityAction } from "../../crm-actions";
-import { decideQuoteAction, sendQuoteAction } from "../../quote-actions";
-
-type SendPlan = Awaited<ReturnType<typeof getSendPlan>>;
+import { decideQuoteAction } from "../../quote-actions";
 
 const dangerClass = "inline-flex items-center justify-center gap-2 rounded border border-red-300 bg-surface px-4 py-2 text-sm font-medium text-red-800 hover:bg-red-50";
-
-function opportunityLine(plan: SendPlan) {
-  switch (plan.reason) {
-    case "mueve":
-      return <>El viaje pasa de «{plan.stageName}» a <strong>«{plan.target?.name}»</strong> y arrancan sus tareas automáticas.</>;
-    case "ya_despues":
-      return <>El viaje sigue en «{plan.stageName}»: ya está en «Propuesta enviada» o después.</>;
-    case "cerrada":
-      return <>El viaje está cerrado («{plan.stageName}») y no cambia de etapa.</>;
-    case "sin_etapa":
-      return <>El viaje sigue en «{plan.stageName}»: el embudo de la agencia no tiene una etapa activa llamada «Propuesta enviada».</>;
-  }
-}
-
-/** Botón "Enviar al cliente" con su confirmación: total, avisos de margen y qué pasa con la oportunidad. */
-export function SendPanel({
-  versionId,
-  number,
-  version,
-  total,
-  currency,
-  lowMargin,
-  minMarginPct,
-  plan,
-  replaces,
-  accepted,
-  ready,
-}: {
-  versionId: string;
-  number: number;
-  version: number;
-  total: string;
-  currency: Currency;
-  lowMargin: boolean;
-  minMarginPct: string;
-  plan: SendPlan;
-  replaces: number | null;
-  /** Versión de esta cotización que el cliente ya aceptó, si hay una. */
-  accepted: number | null;
-  ready: boolean;
-}) {
-  if (!ready) {
-    return (
-      <p className="mt-3 text-sm text-slate-700">
-        Corrige lo de arriba y aparecerá el botón <strong>Enviar al cliente</strong>.
-      </p>
-    );
-  }
-  return (
-    <div className="mt-3">
-      <ConfirmDialog title={`¿Enviar la versión ${version}?`} triggerClassName={`${buttonClass} w-full sm:w-auto`} trigger={<><Icon name="arrow" className="size-4" /> Enviar al cliente</>}>
-        <ActionForm action={sendQuoteAction} className="flex flex-col gap-3 text-sm">
-          <input type="hidden" name="versionId" value={versionId} />
-          <p className="text-base">
-            Cotización N.º {formatQuoteNumber(number)} · total <strong>{formatAmount(total, currency)}</strong>
-          </p>
-          {lowMargin && (
-            <p className="flex gap-2 rounded bg-amber-50 p-3 text-amber-900" role="status">
-              <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
-              <span>Hay servicios o un total por debajo del margen mínimo ({formatDecimal(minMarginPct)} %). Es solo un aviso: puedes enviarla igual.</span>
-            </p>
-          )}
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-slate-700">
-            <li>Esta versión queda congelada: ya no se pueden cambiar sus servicios, precios ni condiciones. Para un cambio crearás la versión {version + 1}.</li>
-            {accepted !== null && (
-              <li className="font-medium text-amber-900">El cliente ya aceptó la versión {accepted}. Esa sigue aceptada; esta se enviará como una propuesta más y no podrá marcarse aceptada.</li>
-            )}
-            {replaces !== null && <li>La versión {replaces}, que ya se había enviado, pasa a «Sustituida».</li>}
-            <li>{opportunityLine(plan)}</li>
-            <li>Se genera el PDF para el cliente, con el logo y los colores de la agencia, y queda guardado con esta versión.</li>
-            <li>El envío queda en la auditoría con tu nombre y la hora.</li>
-            <li>El CRM no le escribe al cliente: tú le mandas el PDF por WhatsApp o correo.</li>
-          </ul>
-          <div className="flex flex-wrap justify-end gap-2 pt-1">
-            <CancelDialogButton className={secondaryButtonClass} />
-            <PendingButton className={buttonClass}>Sí, enviar</PendingButton>
-          </div>
-        </ActionForm>
-      </ConfirmDialog>
-    </div>
-  );
-}
 
 /** Versión enviada: marcar lo que respondió el cliente (alcance 13). */
 export function ClientAnswer({ versionId, version, expired, bare }: { versionId: string; version: number; expired: boolean; bare?: boolean }) {

@@ -42,6 +42,13 @@ import { AttachmentView, DeliveryLine, WindowBanner } from "./whatsapp-ui";
 import { conversationWindow, listTemplates, whatsappAccount } from "@/server/whatsapp";
 import { emailAccount, emailDeps, syncEmail } from "@/server/email";
 import { AutoRefresh } from "./auto-refresh";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { buttonClass } from "@/components/ui";
+import { formatAmount, formatQuoteNumber } from "@/domain/quotes";
+import type { Currency } from "@/domain/money";
+import { contactQuotesForSend, quoteCardsFor, quoteSendOptions, type PickerQuote, type QuoteSendView } from "@/server/quote-send";
+import { getQuoteScreen } from "@/server/quotes";
+import { SendQuoteDialog, type SendQuoteExtras } from "../cotizaciones/send-quote-dialog";
 
 const CHANNEL_ICON: Record<InboundKind, IconName> = { formulario: "form", chat: "message", correo: "mail", whatsapp: "smartphone" };
 const CHANNEL_TONE: Record<InboundKind, string> = {
@@ -94,6 +101,25 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
       d?.conversation.channel === "whatsapp" ? listTemplates(tx, user.id, active.agencyId) : Promise.resolve([]),
       emailAccount(tx, active.agencyId),
     ]);
+  });
+  // SPEC-011: cotizaciones que se pueden mandar desde esta conversación y la ventana de envío.
+  const canSendQuotes = !!detail && can(active.role, "quotes.write") && can(active.role, "crm.write");
+  const [quotePicker, quoteCards, sendQuote] = await withUser(db, user, async (tx) => {
+    if (!detail) return [[], new Map(), null] as const;
+    const cards = await quoteCardsFor(tx, active.agencyId, detail.messages.flatMap((m) => (m.quoteVersionId ? [m.quoteVersionId] : [])));
+    if (!canSendQuotes) return [[], cards, null] as const;
+    const picker = await contactQuotesForSend(tx, user.id, active.agencyId, detail.conversation.contactId, now);
+    const chosen = sp.cotizacion && isUuid(sp.cotizacion) ? picker.find((p) => p.versionId === sp.cotizacion && p.missing.length === 0) : undefined;
+    if (!chosen) return [picker, cards, null] as const;
+    const view = await quoteSendOptions(tx, user.id, active.agencyId, chosen.versionId, { conversationId: detail.conversation.id, now });
+    const screen = await getQuoteScreen(tx, user.id, active.agencyId, chosen.versionId, now);
+    const extras: SendQuoteExtras = {
+      lowMargin: screen.canSeeCosts && (screen.lowMarginTotal || screen.items.some((i) => i.lowMargin)),
+      minMarginPct: screen.canSeeCosts ? screen.minMarginPct : "0",
+      replaces: screen.versions.find((x) => x.status === "enviada" && x.id !== chosen.versionId)?.version ?? null,
+      accepted: screen.versions.find((x) => x.status === "aceptada" && x.id !== chosen.versionId)?.version ?? null,
+    };
+    return [picker, cards, { view, extras }] as const;
   });
   const names = await withUser(db, user, (tx) =>
     memberEmails(tx, active.agencyId, [...rows.map((r) => r.assigneeId), detail?.conversation.assigneeId ?? null, ...(detail?.messages.map((m) => m.authorId) ?? []), ...(detail?.events.map((e) => e.actorId) ?? [])]),
@@ -235,7 +261,7 @@ export default async function BandejaPage({ searchParams }: { searchParams: Sear
 
         {/* Conversación */}
         {detail ? (
-          <Conversation detail={detail} role={active.role} me={user.id} filter={filter} who={who} members={members} replies={replies.map((r) => ({ id: r.id, title: r.title, shortcut: r.shortcut, body: r.body, personal: !!r.ownerId }))} agencyName={active.agencyName} myName={displayName(user.email)} now={now} backHref={href({ c: null })} justSeparated={sp.ok === "separado"} templates={templates.filter((t) => t.status === "aprobada").map((t) => ({ id: t.id, name: t.name, body: t.body, paramCount: t.paramCount, category: t.category }))} gmail={mail && mail.status !== "desconectada" ? { email: mail.email, ok: mail.status === "funcionando" } : null} />
+          <Conversation detail={detail} role={active.role} me={user.id} filter={filter} who={who} members={members} replies={replies.map((r) => ({ id: r.id, title: r.title, shortcut: r.shortcut, body: r.body, personal: !!r.ownerId }))} agencyName={active.agencyName} myName={displayName(user.email)} now={now} backHref={href({ c: null })} justSeparated={sp.ok === "separado"} templates={templates.filter((t) => t.status === "aprobada").map((t) => ({ id: t.id, name: t.name, body: t.body, paramCount: t.paramCount, category: t.category }))} gmail={mail && mail.status !== "desconectada" ? { email: mail.email, ok: mail.status === "funcionando" } : null} quotePicker={[...quotePicker]} quoteCards={quoteCards} sendQuote={sendQuote} pickHref={(versionId) => `${href({})}&cotizacion=${versionId}`} />
         ) : (
           <Card className="hidden lg:block xl:col-span-2" bodyClassName="flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-slate-600">
             <Icon name="inbox" className="size-10 text-slate-400" />
@@ -273,6 +299,59 @@ function StatusChip({ status, late }: { status: "abierta" | "pendiente" | "resue
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getConversation>>>;
 
+/** SPEC-011: la cotización que llevó este mensaje, con su PDF. */
+function QuoteCard({ versionId, card }: { versionId: string; card?: { number: number; version: number; total: string | null; currency: Currency } }) {
+  return (
+    <div className="mt-1.5 flex items-center gap-2.5 rounded border border-brand/30 bg-surface p-2">
+      <a href={`/app/cotizaciones/${versionId}/pdf?ver=1`} target="_blank" rel="noopener" className="rounded bg-red-100 px-1.5 py-1 text-[10px] font-bold text-red-800" aria-label="Abrir el PDF">PDF</a>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium text-slate-900">{card ? `Cotización N.º ${formatQuoteNumber(card.number)} · v${card.version}` : "Cotización"}</span>
+        {card?.total && <span className="block text-xs text-slate-600">{formatAmount(card.total, card.currency)}</span>}
+      </span>
+      <Link href={`/app/cotizaciones/${versionId}`} className="shrink-0 text-xs font-medium text-brand-text underline">Abrir cotización</Link>
+    </div>
+  );
+}
+
+/** SPEC-011 (alcance 10): "Enviar cotización" con las cotizaciones de los viajes del cliente. */
+function QuotePicker({ quotes, name, pickHref }: { quotes: PickerQuote[]; name: string; pickHref: (versionId: string) => string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 pt-3 text-sm">
+      <ConfirmDialog
+        wide
+        title={`Enviar una cotización a ${name}`}
+        triggerClassName="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-surface px-3 py-1.5 font-medium text-brand-text hover:bg-slate-50"
+        trigger={<><Icon name="file" className="size-4" /> Enviar cotización</>}
+      >
+        <p className="text-sm text-slate-600">Elige cuál. Antes de enviar ves el canal, el mensaje y el PDF.</p>
+        <ul className="divide-y divide-slate-100 rounded border border-slate-200 text-sm">
+          {quotes.map((q) => (
+            <li key={q.versionId} className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium text-slate-900">
+                  N.º {formatQuoteNumber(q.number)} · {q.place} <span className="font-normal text-slate-600">· v{q.version} {q.status === "borrador" ? "borrador" : q.status === "aceptada" ? "aceptada" : "enviada"}</span>
+                </span>
+                <span className="block text-xs text-slate-600">
+                  {q.total ? formatAmount(q.total, q.currency) : "Sin servicios"}
+                  {q.status === "borrador" ? (q.missing.length ? ` · Falta: ${q.missing.join(", ")}` : " · Lista para enviar") : q.sentAt ? ` · enviada ${fechaHora.format(q.sentAt)}` : ""}
+                </span>
+              </span>
+              {q.status === "borrador" && q.missing.length ? (
+                <Link href={`/app/cotizaciones/${q.versionId}`} className="text-sm font-medium text-brand-text underline">Terminarla</Link>
+              ) : (
+                <Link href={pickHref(q.versionId)} className={q.status === "borrador" ? buttonClass : secondaryButtonClass}>
+                  {q.status === "borrador" ? "Enviar" : "Reenviar"}
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </ConfirmDialog>
+      <span className="text-xs text-slate-600">Manda el PDF con un mensaje y queda aquí, con los demás mensajes.</span>
+    </div>
+  );
+}
+
 function Conversation({
   detail,
   role,
@@ -288,6 +367,10 @@ function Conversation({
   justSeparated,
   templates,
   gmail,
+  quotePicker,
+  quoteCards,
+  sendQuote,
+  pickHref,
 }: {
   detail: Detail;
   role: "admin" | "asesor" | "lectura";
@@ -304,6 +387,11 @@ function Conversation({
   templates: { id: string; name: string; body: string; paramCount: number; category: "servicio" | "promocion" }[];
   /** SPEC-007 parte 2: la cuenta de Gmail conectada (las respuestas por correo salen desde el CRM). */
   gmail: { email: string; ok: boolean } | null;
+  /** SPEC-011: cotizaciones del cliente para "Enviar cotización" y la ventana abierta, si se eligió una. */
+  quotePicker: PickerQuote[];
+  quoteCards: Map<string, { number: number; version: number; total: string | null; currency: Currency; status: string }>;
+  sendQuote: { view: QuoteSendView; extras: SendQuoteExtras } | null;
+  pickHref: (versionId: string) => string;
 }) {
   const c = detail.conversation;
   const acts = conversationActions(role, me, c);
@@ -437,6 +525,7 @@ function Conversation({
                 {!(files.has(item.m.id) && /^(Foto|Video|Audio|Nota de voz|Sticker|Documento: .*)$/.test(item.m.body)) && (
                   <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-slate-900">{item.m.body}</p>
                 )}
+                {item.m.quoteVersionId && <QuoteCard versionId={item.m.quoteVersionId} card={quoteCards.get(item.m.quoteVersionId)} />}
                 {item.m.fullBody && (
                   // El correo se muestra sin lo citado de correos anteriores; aquí se ve completo.
                   <details className="mt-1 text-xs">
@@ -472,6 +561,22 @@ function Conversation({
             <span className="flex-1">Para ensayar las plantillas sin esperar un día:</span>
             <button className="rounded border border-slate-300 bg-surface px-2.5 py-1 font-medium text-brand-text hover:bg-slate-100">Simular que pasaron 24 horas</button>
           </form>
+        )}
+        {acts.reply && quotePicker.length > 0 && (
+          <QuotePicker quotes={quotePicker} name={(c.writtenName ?? detail.contactName).split(" ")[0]} pickHref={pickHref} />
+        )}
+        {acts.reply && sendQuote && (
+          <SendQuoteDialog
+            view={sendQuote.view}
+            extras={sendQuote.extras}
+            from="bandeja"
+            filter={filter}
+            conversationId={c.id}
+            openOnMount
+            closeHref={pickHref("").replace(/&cotizacion=$/, "")}
+            triggerClassName="sr-only"
+            trigger="Enviar la cotización elegida"
+          />
         )}
         {acts.reply ? (
           <Composer
