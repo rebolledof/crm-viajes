@@ -92,7 +92,7 @@ export default async function TareasPage({ searchParams }: { searchParams: Searc
                 <h2 className={`font-medium ${g.tone}`}>{g.title} ({list.length})</h2>
                 <ul className="flex flex-col gap-2">
                   {list.map((r) => (
-                    <TaskItem key={r.task.id} task={r.task} now={now} back={back} role={active.role} members={members} channels={channels} extra={link(r)} />
+                    <TaskItem key={r.task.id} task={r.task} now={now} back={back} role={active.role} members={members} channels={channels} extra={link(r)} fill={{ nombre: r.contactName, agencia: active.agencyName, destino: r.destination }} />
                   ))}
                 </ul>
               </section>

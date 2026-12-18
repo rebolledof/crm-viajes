@@ -5,7 +5,9 @@ import { deflateSync, inflateSync } from "node:zlib";
 export function pdfText(bytes: Uint8Array): string[] {
   const raw = Buffer.from(bytes).toString("latin1");
   const out: string[] = [];
-  const re = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  // pdf-lib escribe "stream\n…\nendstream". No se quita un "\r" final: puede ser el último byte de
+  // los datos comprimidos (fallo intermitente en CI del PR #16).
+  const re = /stream\r?\n([\s\S]*?)\nendstream/g;
   for (let m = re.exec(raw); m; m = re.exec(raw)) {
     let body = m[1];
     try {

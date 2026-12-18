@@ -50,6 +50,7 @@ Envío automático de mensajes o correos (fase B), pasos que cuentan desde la fe
 - RF-227: Con el interruptor apagado, un asesor no puede crear plantillas; encendido, solo crea y edita las suyas, que se aplican solo a sus oportunidades.
 - RF-228: Una plantilla personal no es visible para otros asesores.
 - RF-229: Cada agencia nueva recibe las seis plantillas precargadas; las agencias existentes también.
+- RF-230 (defecto E-01, 17 dic 2026): Donde se muestra el mensaje sugerido de una tarea (viaje, Mi día, Tareas, ficha del cliente) y en el enlace de WhatsApp o correo, {nombre}, {destino} y {agencia} se reemplazan por el primer nombre del cliente, el destino del viaje y el nombre de la agencia. Si falta un dato, se quita con su preposición ("a {destino}", "de {agencia}") y la frase sigue natural; un nombre sin letras cuenta como faltante. Al ajustar la tarea se edita la plantilla con sus variables.
 
 ## Criterios de aceptación
 
@@ -66,6 +67,7 @@ Envío automático de mensajes o correos (fase B), pasos que cuentan desde la fe
 - AC-230 (RF-224): Dada una oportunidad cuyo responsable cambia de Ana a Luis, entonces sus tareas automáticas abiertas pasan a Luis.
 - AC-231 (RF-221): Dada una oportunidad que vuelve a "Propuesta enviada" con tareas de ese paso aún abiertas, entonces no se duplican.
 - AC-232 (RF-229): Cada agencia nueva tiene las seis plantillas activas; la agencia B no ve las de A.
+- AC-233 (RF-230): Dada la tarea automática de saludo de un viaje a Cartagena de Laura Gómez en Viajes Andes, cuando el asesor la ve en "Qué hacer ahora", entonces lee "Hola Laura, recibimos tu solicitud de viaje a Cartagena. Te escribo de Viajes Andes…", sin llaves; sin destino lee "…tu solicitud de viaje. Te escribo…", y el enlace de WhatsApp lleva el mismo texto.
 
 ## Decisiones tomadas por defecto (cambiables)
 
@@ -89,3 +91,4 @@ Envío automático de mensajes o correos (fase B), pasos que cuentan desde la fe
 | RF-226 | AC-227, AC-228 |
 | RF-227, RF-228 | AC-229 |
 | RF-229 | AC-232 |
+| RF-230 | AC-233 |

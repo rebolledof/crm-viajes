@@ -88,6 +88,8 @@ export default async function OportunidadPage({ params, searchParams }: { params
   const goal = stages.find((s) => s.id === o.stageId)?.goal;
   const open = data.stageKind === "abierta";
   const [next, ...rest] = data.openTasks;
+  // Lo que ve el asesor en el mensaje sugerido de cada tarea, ya con los datos (defecto E-01).
+  const fill = { nombre: data.contactName, agencia: active.agencyName, destino: o.destination };
   const askNext = open && !next && sp.siguiente === "1";
 
   return (
@@ -147,7 +149,7 @@ export default async function OportunidadPage({ params, searchParams }: { params
           <Card title="Qué hacer ahora" icon="check" bodyClassName="px-4">
             {next ? (
               <ul>
-                <TaskItem task={next} now={now} back={back} role={active.role} members={members} channels={channels} trip={trip} primary />
+                <TaskItem task={next} now={now} back={back} role={active.role} members={members} channels={channels} fill={fill} trip={trip} primary />
               </ul>
             ) : (
               <div className="py-4">
@@ -167,7 +169,7 @@ export default async function OportunidadPage({ params, searchParams }: { params
             <Card title={`Después (${rest.length})`} icon="list" bodyClassName="px-4">
               <ul>
                 {rest.map((t) => (
-                  <TaskItem key={t.id} task={t} now={now} back={back} role={active.role} members={members} channels={channels} trip={trip} />
+                  <TaskItem key={t.id} task={t} now={now} back={back} role={active.role} members={members} channels={channels} fill={fill} trip={trip} />
                 ))}
               </ul>
             </Card>

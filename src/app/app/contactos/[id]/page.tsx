@@ -55,6 +55,7 @@ export default async function ContactoPage({ params, searchParams }: { params: P
   const back = `/app/contactos/${c.id}`;
   const preferredPhone = detail.phones[0];
   const openOpps = detail.opportunities.filter((o) => o.stageKind === "abierta").map((o) => ({ id: o.id, label: `${o.destination || "Sin destino"} · ${o.stageName}` }));
+  const oppDestination = new Map(detail.opportunities.map((o) => [o.id, o.destination]));
   const oppLabel = new Map(detail.opportunities.map((o) => [o.id, o.destination || "Sin destino"]));
   const current = detail.opportunities.find((o) => o.stageKind === "abierta");
   // SPEC-005 (alcance 8): de dónde llegó cada dato sin verificar y por qué se unió cada mensaje.
@@ -92,6 +93,7 @@ export default async function ContactoPage({ params, searchParams }: { params: P
               members={members}
               channels={channels}
               primary={i === 0}
+              fill={{ nombre: detail.contact.fullName, agencia: active.agencyName, destino: t.opportunityId ? oppDestination.get(t.opportunityId) : null }}
               extra={
                 t.opportunityId ? (
                   <Link href={`/app/oportunidades/${t.opportunityId}`} className="text-brand-text hover:underline">Viaje: {oppLabel.get(t.opportunityId)}</Link>

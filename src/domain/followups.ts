@@ -66,15 +66,30 @@ export function taskPermissions(role: Role | null | undefined, level: EditLevel 
 }
 
 /**
- * Rellena {nombre}, {agencia} y {destino}. Si el destino es desconocido quita la preposición que lo
- * precede ("a {destino}") para que la frase siga siendo natural.
+ * Rellena {nombre}, {agencia} y {destino} de un mensaje sugerido (también lo que se ve en la tarea,
+ * defecto E-01). Del nombre usa solo el primero. Si falta un dato, quita la preposición que lo
+ * precede ("a {destino}", "de {agencia}") para que la frase siga siendo natural. Un nombre sin letras
+ * (por ejemplo, un teléfono) cuenta como faltante: "Hola, …" en vez de "Hola +57…".
  */
 export function fillMessage(template: string, values: { nombre: string; agencia: string; destino?: string | null }): string {
-  const firstName = values.nombre.trim().split(/\s+/)[0] ?? "";
-  const destino = values.destino?.trim();
-  let text = template.replaceAll("{nombre}", firstName).replaceAll("{agencia}", values.agencia.trim());
-  text = destino ? text.replaceAll("{destino}", destino) : text.replace(/\s+(a|para|de|en)\s+\{destino\}/g, "").replaceAll("{destino}", "");
-  return text.replace(/\s+([.,?!])/g, "$1").replace(/ {2,}/g, " ").trim();
+  const first = values.nombre.trim().split(/\s+/)[0] ?? "";
+  const vars: Record<string, string> = {
+    nombre: /\p{L}/u.test(first) ? first : "",
+    agencia: values.agencia.trim(),
+    destino: values.destino?.trim() ?? "",
+  };
+  // Una sola pasada: un dato que trae llaves (un nombre de agencia raro) no se vuelve a reemplazar.
+  const text = template.replace(/(\s+(?:a|para|de|en|con)\s+)?\{(nombre|agencia|destino)\}/g, (_m, prep: string | undefined, key: string) =>
+    vars[key] ? `${prep ?? ""}${vars[key]}` : "",
+  );
+  return text
+    .replace(/[ \t]+([.,?!:;])/g, "$1")
+    .replace(/,([.!?])/g, "$1")
+    // Un dato que termina en punto ("EE. UU.", "Co.") seguido del punto de la plantilla: uno solo (H-1).
+    .replace(/(?<!\.)\.\.(?!\.)/g, ".")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/ {2,}/g, " ")
+    .trim();
 }
 
 /** Enlace mailto con asunto y cuerpo; lo abre el programa de correo del asesor. */
