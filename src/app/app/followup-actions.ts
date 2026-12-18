@@ -13,6 +13,7 @@ import { AppError, CODE_FIELDS, ERROR_MESSAGES, errorMessage, type ErrorCode } f
 import { addStep, createTemplate, deleteStep, moveStep, setTemplateActive, updateSettings, updateStep, updateTemplate, type StepInput, type TemplateInput } from "@/server/followups";
 import { requireActiveAgency } from "@/server/session";
 import { openTaskLink, updateTask } from "@/server/tasks";
+import { safeAppPath } from "@/domain/params";
 
 const str = (fd: FormData, k: string) => fd.get(k)?.toString() ?? "";
 const opt = (fd: FormData, k: string) => {
@@ -21,8 +22,7 @@ const opt = (fd: FormData, k: string) => {
 };
 
 function back(fd: FormData, fallback: string): string {
-  const to = str(fd, "back");
-  return to.startsWith("/app/") && !to.startsWith("//") ? to : fallback;
+  return safeAppPath(str(fd, "back"), fallback);
 }
 
 function withParam(path: string, key: string, value: string): string {

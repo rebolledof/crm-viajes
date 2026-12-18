@@ -10,9 +10,10 @@ import { isPriority, isTaskKind, parseBogotaDateTime } from "@/domain/tasks";
 import { createContact, openEmail, openWhatsapp, recordConsent, updateContact, verifyContactPoint, type ContactInput } from "@/server/contacts";
 import type { FormState } from "@/components/form";
 import { AppError, CODE_FIELDS, ERROR_MESSAGES, errorMessage, type ErrorCode } from "@/server/errors";
-import { createOpportunity, createStage, moveOpportunity, reorderStages, updateOpportunity, updateStage } from "@/server/opportunities";
+import { createOpportunity, createStage, moveOpportunity, reorderStages, takeOpportunity, updateOpportunity, updateStage } from "@/server/opportunities";
 import { requireActiveAgency } from "@/server/session";
 import { cancelTask, completeTask, createTask } from "@/server/tasks";
+import { safeAppPath } from "@/domain/params";
 
 const str = (fd: FormData, k: string) => fd.get(k)?.toString() ?? "";
 const opt = (fd: FormData, k: string) => {
@@ -22,8 +23,7 @@ const opt = (fd: FormData, k: string) => {
 
 /** Ruta interna a la que volver; nunca una URL externa enviada por el formulario. */
 function back(fd: FormData, fallback: string): string {
-  const to = str(fd, "back");
-  return to.startsWith("/app/") && !to.startsWith("//") ? to : fallback;
+  return safeAppPath(str(fd, "back"), fallback);
 }
 
 function withParam(path: string, key: string, value: string): string {
@@ -177,6 +177,17 @@ export async function updateOpportunityAction(_prev: FormState, fd: FormData): P
   if (!r.ok) return failed(fd, r);
   revalidatePath(`/app/oportunidades/${id}`);
   redirect(`/app/oportunidades/${id}?ok=guardada`);
+}
+
+/** "Tomarlo" desde el tablero, la lista o la ficha (SPEC-010). Vuelve a donde estaba. */
+export async function takeOpportunityAction(fd: FormData): Promise<void> {
+  const { user, agencyId, db } = await ctx();
+  const id = str(fd, "opportunityId");
+  const to = back(fd, `/app/oportunidades/${encodeURIComponent(id)}`);
+  const r = await run(() => withUser(db, user, (tx) => takeOpportunity(tx, user.id, agencyId, id)));
+  revalidatePath("/app/oportunidades");
+  revalidatePath(`/app/oportunidades/${id}`);
+  redirect(withParam(to, r.ok ? "ok" : "error", r.ok ? "tomado" : r.code));
 }
 
 export async function moveOpportunityAction(_prev: FormState, fd: FormData): Promise<FormState> {

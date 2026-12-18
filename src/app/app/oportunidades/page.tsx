@@ -8,17 +8,24 @@ import { TRIP_STATE_LABELS } from "@/domain/pipeline";
 import { listOpportunities, listStages } from "@/server/opportunities";
 import { requireActiveAgency } from "@/server/session";
 import { activeMembers } from "@/server/tasks";
-import { DueChip, Flash, budget, fechaHora, formatDay, memberName, type Member, type SearchParams } from "../crm-ui";
+import { can } from "@/domain/permissions";
+import { DueChip, Flash, TakeTrip, budget, fechaHora, formatDay, memberName, type Member, type SearchParams } from "../crm-ui";
 
 export default async function OportunidadesPage({ searchParams }: { searchParams: SearchParams }) {
   const { user, active } = await requireActiveAgency();
   const sp = firstParams(await searchParams);
+  // Por defecto "Míos y sin responsable": un viaje sin dueño no puede quedar escondido (SPEC-010).
   const owner = sp.responsable ?? "mias";
   const view = sp.vista === "lista" ? "lista" : "tablero";
   const q = sp.q?.trim().slice(0, 100) ?? "";
   const [stages, members] = await withUser(getDb(), user, (tx) => Promise.all([listStages(tx, user.id, active.agencyId), activeMembers(tx, user.id, active.agencyId)]));
-  const ownerId = owner === "todas" ? undefined : (members.find((m) => m.userId === owner)?.userId ?? user.id);
-  const opps = await withUser(getDb(), user, (tx) => listOpportunities(tx, user.id, active.agencyId, { ownerId, q }));
+  const unownedOnly = owner === "sin";
+  const person = owner === "todas" || unownedOnly ? undefined : members.find((m) => m.userId === owner)?.userId;
+  const ownerId = owner === "todas" || unownedOnly ? undefined : (person ?? user.id);
+  const includeUnowned = ownerId !== undefined && !person;
+  const opps = await withUser(getDb(), user, (tx) => listOpportunities(tx, user.id, active.agencyId, { ownerId, includeUnowned, unownedOnly, q }));
+  const canWrite = can(active.role, "crm.write");
+  const here = `/app/oportunidades?${new URLSearchParams({ vista: sp.vista === "lista" ? "lista" : "tablero", responsable: owner, ...(q ? { q } : {}) })}`;
   const stageNames = new Map(stages.map((s) => [s.id, s.name]));
   const href = (v: string) => `/app/oportunidades?${new URLSearchParams({ vista: v, responsable: owner, ...(q ? { q } : {}) })}`;
   const byStage = new Map<string, typeof opps>();
@@ -57,7 +64,8 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
         <div className="flex flex-col gap-1">
           <label htmlFor="responsable" className="text-slate-700">Responsable</label>
           <select id="responsable" name="responsable" defaultValue={owner} className={inputClass}>
-            <option value="mias">Míos</option>
+            <option value="mias">Míos y sin responsable</option>
+            <option value="sin">Sin responsable</option>
             <option value="todas">Todos</option>
             {members.map((m) => (
               <option key={m.userId} value={m.userId}>{m.email}</option>
@@ -77,11 +85,13 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
             ? `No hay viajes que coincidan con «${q}». Revisa la escritura, prueba con el destino o el teléfono, o elige "Todos" en Responsable.`
             : owner === "todas"
               ? "Todavía no hay viajes. Ábrelos desde la ficha de un cliente."
-              : 'No tienes viajes a tu nombre. Elige "Todos" en Responsable para ver los del equipo.'}
+              : unownedOnly
+                ? "No hay viajes sin responsable. Todos tienen a alguien a cargo."
+                : 'No tienes viajes a tu nombre ni hay viajes sin responsable. Elige "Todos" en Responsable para ver los del equipo.'}
         </Notice>
       )}
       {view === "lista" ? (
-        opps.length > 0 && <OpportunityList opps={opps} members={members} stageNames={stageNames} />
+        opps.length > 0 && <OpportunityList opps={opps} members={members} stageNames={stageNames} take={canWrite ? here : null} />
       ) : (
       <div className="-mx-4 overflow-x-auto px-4 pb-2">
         <div className="flex items-stretch">
@@ -105,7 +115,7 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
                   </header>
                   {list.length === 0 && <p className="px-1 py-3 text-center text-xs text-slate-600">Sin viajes en esta etapa.</p>}
                   {list.map((o) => (
-                    <OpportunityCard key={o.id} o={o} members={members} />
+                    <OpportunityCard key={o.id} o={o} members={members} take={canWrite ? here : null} />
                   ))}
                 </section>
               </div>
@@ -115,7 +125,7 @@ export default async function OportunidadesPage({ searchParams }: { searchParams
             <section aria-label="Etapas desactivadas" className="ml-5 flex w-64 shrink-0 flex-col gap-2 rounded border border-line bg-slate-100 p-2">
               <h2 className="px-1 text-sm font-semibold text-slate-800">En etapas desactivadas · {orphan.length}</h2>
               {orphan.map((o) => (
-                <OpportunityCard key={o.id} o={o} members={members} />
+                <OpportunityCard key={o.id} o={o} members={members} take={canWrite ? here : null} />
               ))}
             </section>
           )}
@@ -137,19 +147,20 @@ function NextAction({ o }: { o: Opp }) {
   );
 }
 
-function OpportunityList({ opps, members, stageNames }: { opps: Opp[]; members: Member[]; stageNames: Map<string, string> }) {
+function OpportunityList({ opps, members, stageNames, take }: { opps: Opp[]; members: Member[]; stageNames: Map<string, string>; take: string | null }) {
   return (
     <>
       <p className="text-sm text-slate-600" role="status">{opps.length === 1 ? "1 viaje" : `${opps.length} viajes`}</p>
       <ul className="flex flex-col gap-2 md:hidden">
         {opps.map((o) => (
-          <li key={o.id}>
-            <Link href={`/app/oportunidades/${o.id}`} className="flex flex-col gap-1 rounded-md border border-slate-200 bg-surface p-3 text-sm hover:border-brand">
+          <li key={o.id} className="flex flex-col rounded-md border border-slate-200 bg-surface text-sm hover:border-brand">
+            <Link href={`/app/oportunidades/${o.id}`} className="flex flex-col gap-1 p-3">
               <span className="font-medium text-slate-900">{o.contactName}</span>
               <span className="text-slate-700">{o.destination || "Destino desconocido"} · {stageNames.get(o.stageId) ?? "Etapa desactivada"}</span>
-              <span className="text-xs text-slate-500">{[formatDay(o.travelStart), budget(o.budgetAmount, o.budgetCurrency), memberName(members, o.ownerId)].filter(Boolean).join(" · ")}</span>
+              <span className="text-xs text-slate-500">{[formatDay(o.travelStart), budget(o.budgetAmount, o.budgetCurrency), o.ownerId ? memberName(members, o.ownerId) : ""].filter(Boolean).join(" · ")}</span>
               <span className="text-xs"><NextAction o={o} /></span>
             </Link>
+            {!o.ownerId && <Unowned id={o.id} take={take} className="border-t border-slate-100 px-3 py-2" />}
           </li>
         ))}
       </ul>
@@ -176,7 +187,7 @@ function OpportunityList({ opps, members, stageNames }: { opps: Opp[]; members: 
                 <td className="px-3 py-2">{stageNames.get(o.stageId) ?? "Etapa desactivada"}</td>
                 <td className="px-3 py-2">{[formatDay(o.travelStart), o.travelers ? `${o.travelers} viajeros` : ""].filter(Boolean).join(" · ")}</td>
                 <td className="px-3 py-2">{budget(o.budgetAmount, o.budgetCurrency)}</td>
-                <td className="px-3 py-2">{memberName(members, o.ownerId)}</td>
+                <td className="px-3 py-2">{o.ownerId ? memberName(members, o.ownerId) : <Unowned id={o.id} take={take} />}</td>
                 <td className="px-3 py-2"><NextAction o={o} /></td>
               </tr>
             ))}
@@ -187,20 +198,32 @@ function OpportunityList({ opps, members, stageNames }: { opps: Opp[]; members: 
   );
 }
 
-function OpportunityCard({ o, members }: { o: Opp; members: Member[] }) {
+/** "Sin responsable" con su botón "Tomarlo" (SPEC-010); Lectura solo ve el aviso. */
+function Unowned({ id, take, className = "" }: { id: string; take: string | null; className?: string }) {
+  return (
+    <span className={`flex flex-wrap items-center gap-2 text-xs font-medium text-amber-900 ${className}`}>
+      <span className="inline-flex items-center gap-1"><Icon name="alert" className="size-3.5" /> Sin responsable</span>
+      {take && <TakeTrip id={id} back={take} />}
+    </span>
+  );
+}
+
+function OpportunityCard({ o, members, take }: { o: Opp; members: Member[]; take: string | null }) {
   const now = new Date();
   const late = o.stageKind === "abierta" && (!o.nextActionAt || dueState(new Date(o.nextActionAt), now) === "vencida");
+  // El botón "Tomarlo" no puede ir dentro del enlace: la tarjeta es un contenedor con el enlace y, debajo, el botón.
   return (
+    <div className={`flex flex-col rounded border border-line border-l-[3px] bg-surface text-sm shadow-[0_1px_1px_rgba(0,0,0,0.05)] hover:border-brand ${late ? "border-l-red-600" : "border-l-transparent"}`}>
     <Link
       href={`/app/oportunidades/${o.id}`}
-      className={`flex flex-col gap-1 rounded border border-line border-l-[3px] bg-surface p-2 text-sm shadow-[0_1px_1px_rgba(0,0,0,0.05)] hover:border-brand ${late ? "border-l-red-600" : "border-l-transparent"}`}
+      className="flex flex-col gap-1 p-2"
     >
       <span className="font-semibold text-slate-900">{o.contactName}</span>
       <span className="text-slate-700">{o.destination || "Destino sin definir"}</span>
       <span className="text-xs text-slate-500">
         {[formatDay(o.travelStart), o.travelers ? `${o.travelers} viajeros` : "", budget(o.budgetAmount, o.budgetCurrency)].filter(Boolean).join(" · ")}
       </span>
-      <span className="text-xs text-slate-500">{memberName(members, o.ownerId)}</span>
+      {o.ownerId && <span className="text-xs text-slate-500">{memberName(members, o.ownerId)}</span>}
       {o.stageKind === "abierta" &&
         (o.nextActionAt ? (
           <span className="flex flex-col items-start gap-1 border-t border-slate-100 pt-1 text-xs text-slate-700">
@@ -213,5 +236,7 @@ function OpportunityCard({ o, members }: { o: Opp; members: Member[] }) {
           </span>
         ))}
     </Link>
+    {!o.ownerId && <Unowned id={o.id} take={take} className="border-t border-slate-100 px-2 py-1.5" />}
+    </div>
   );
 }
