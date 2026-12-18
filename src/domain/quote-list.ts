@@ -62,6 +62,7 @@ export type NextStep =
   | { kind: "terminar"; label: "Terminar y enviar"; hint: string }
   | { kind: "ver_borrador"; label: "Ver"; hint: string }
   | { kind: "responder"; label: "Registrar respuesta"; hint: string }
+  | { kind: "reintentar"; label: "Reintentar el envío"; hint: string }
   | { kind: "viaje"; label: "Ver el viaje"; hint: string }
   | { kind: "ver"; label: "Ver"; hint: string };
 
@@ -114,6 +115,9 @@ export function toRow(q: ListQuote, now: Date, canWrite: boolean): QuoteRow | nu
           ? { kind: "agregar", label: "Agregar servicios", hint: `Falta: ${missing.join(", ")}` }
           : { kind: "terminar", label: "Terminar y enviar", hint: missing.length ? `Falta: ${missing.join(", ")}` : "Lista para enviar" };
     }
+  } else if (currentShown === "enviada" && canWrite && current?.delivery?.status === "fallido") {
+    // SPEC-011: el mensaje con el PDF no le llegó al cliente; lo primero es reintentarlo.
+    next = { kind: "reintentar", label: "Reintentar el envío", hint: `El ${current.delivery.via === "whatsapp" ? "WhatsApp" : "correo"} no se entregó` };
   } else if (currentShown === "enviada") {
     next = { kind: "responder", label: "Registrar respuesta", hint: days === null ? "Sin fecha de vencimiento" : expiryText(days) };
   } else if (currentShown === "aceptada") {

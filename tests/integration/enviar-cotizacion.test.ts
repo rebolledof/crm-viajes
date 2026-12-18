@@ -20,6 +20,9 @@ import { createNextVersion, createQuote, listQuotes, saveDraft, type DraftInput 
 import { reviewTemplate, setWhatsAppMode, simulateWindowEnd, simulatorSend, simulatorThread } from "../../src/server/whatsapp";
 import { FakeGoogle, type FakeMailbox } from "./fake-gmail";
 import { as, createUser, testDb } from "./helpers";
+import { withAnon } from "../../src/db/client";
+import { inboundChannels } from "../../src/db/schema";
+import { submitWebForm } from "../../src/server/public-form";
 
 const t = testDb();
 afterAll(() => t.close());
@@ -298,6 +301,67 @@ describe("si no se puede mandar (AC-1104, AC-1105, AC-1108)", () => {
     expect((await options(a, q.versionId)).channels.find((x) => x.via === "whatsapp")).toMatchObject({ available: false, reasonCode: "whatsapp_blocked" });
     await expectCode(send(a, q.versionId, { via: "whatsapp" }), "whatsapp_blocked");
     expect((await version(q.versionId)).status).toBe("borrador");
+  });
+
+  it("prueba independiente H-1 y H-2: tras un hilo nuevo que no salió, volver a mandar usa la misma conversación y Reintentar conserva el asunto escrito", async () => {
+    const a = await newAgency("Envío reintento");
+    const contactId = await as(t.db, a.ana, (tx) => createContact(tx, a.ana.id, a.id, { fullName: "Rosa Vélez", phones: [], emails: ["rosa@ejemplo.com"] }));
+    const opportunityId = await as(t.db, a.ana, (tx) => createOpportunity(tx, a.ana.id, a.id, { contactId, destination: "Quito" }));
+    const q = await newDraft(a, opportunityId, { destination: "Quito" });
+    a.box.revoked = true;
+    const first = await send(a, q.versionId, { via: "correo", subject: "Tu viaje a Quito, Rosa" });
+    expect(first.failed).toBe("gmail_sin_conexion");
+    // "Cambiar canal o mensaje": la ventana ofrece la misma conversación, no abre otra.
+    expect((await options(a, q.versionId)).channels.find((x) => x.via === "correo")).toMatchObject({ available: true, conversationId: first.conversationId, newThread: true });
+    const second = await send(a, q.versionId, { via: "correo", subject: "Tu viaje a Quito, Rosa" });
+    expect(second.conversationId).toBe(first.conversationId);
+    const convs = await t.db.select().from(conversations).where(and(eq(conversations.agencyId, a.id), eq(conversations.contactId, contactId)));
+    expect(convs).toHaveLength(1);
+    // Reintentar el mensaje que falló sale con el asunto que escribió el asesor.
+    a.box.revoked = false;
+    await as(t.db, a.admin, (tx) => connectGmail(tx, a.admin.id, a.id, cfg, { email: a.box.email, refreshToken: a.box.refreshToken, historyId: String(a.box.historyId) }));
+    const [failedMsg] = await msgs(first.conversationId);
+    const retry = await as(t.db, a.ana, (tx) => retryWhatsAppMessage(tx, a.ana.id, a.id, failedMsg.id));
+    expect(retry.failed ?? null).toBeNull();
+    expect(a.box.sent.at(-1)!.text).toContain("Subject: Tu viaje a Quito, Rosa\r\n");
+  });
+
+  it("prueba independiente H-3: desde una conversación del formulario web, el correo no se guarda en ella", async () => {
+    const a = await newAgency("Envío formulario");
+    const [ch] = await t.db.select().from(inboundChannels).where(and(eq(inboundChannels.agencyId, a.id), eq(inboundChannels.kind, "formulario")));
+    const email = `form.${++seq}@ejemplo.com`;
+    await withAnon(t.db, (tx) => submitWebForm(tx, ch.publicKey, { name: "Elena Ríos", phone: null, email, destination: "Cusco", dates: null, travelers: 2, message: "Hola" }, "10.9.0.1"));
+    const [formConv] = await t.db.select().from(conversations).where(and(eq(conversations.agencyId, a.id), eq(conversations.writtenEmail, email)));
+    expect(formConv.channel).toBe("formulario");
+    const q = await newDraft(a, formConv.opportunityId!, { destination: "Cusco" });
+    const view = await options(a, q.versionId, formConv.id);
+    const mail = view.channels.find((x) => x.via === "correo")!;
+    expect(mail).toMatchObject({ available: true, newThread: true, conversationId: null });
+    const r = await send(a, q.versionId, { via: "correo", conversationId: formConv.id, subject: "Cusco" });
+    expect(r.conversationId).not.toBe(formConv.id);
+    const [c] = await t.db.select().from(conversations).where(eq(conversations.id, r.conversationId));
+    expect(c.channel).toBe("correo");
+  });
+
+  it("AC-1108: a un WhatsApp cuyo dueño está por confirmar no sale la cotización", async () => {
+    const a = await newAgency("Envío por confirmar");
+    const c = await waClient(a);
+    const q = await newDraft(a, c.opportunityId);
+    await t.admin`update public.conversations set identity_status = 'por_confirmar' where id = ${c.conversationId}`;
+    expect((await options(a, q.versionId)).channels.find((x) => x.via === "whatsapp")).toMatchObject({ available: false, reasonCode: "quote_identity_unconfirmed" });
+    await expectCode(send(a, q.versionId, { via: "whatsapp" }), "quote_identity_unconfirmed");
+    await t.admin`update public.conversations set identity_status = null where id = ${c.conversationId}`;
+    await t.admin`update public.contact_phones set unverified = true where contact_id = ${c.contactId}`;
+    expect((await options(a, q.versionId)).channels.find((x) => x.via === "whatsapp")).toMatchObject({ available: false, reasonCode: "phone_unverified" });
+    expect((await version(q.versionId)).status).toBe("borrador");
+  });
+
+  it("AC-1104 y prueba independiente H-5: con WhatsApp apagado y una conversación vieja, el motivo es que no está conectado", async () => {
+    const a = await newAgency("Envío apagado");
+    const c = await waClient(a);
+    await as(t.db, a.admin, (tx) => setWhatsAppMode(tx, a.admin.id, a.id, "apagado"));
+    const q = await newDraft(a, c.opportunityId);
+    expect((await options(a, q.versionId)).channels.find((x) => x.via === "whatsapp")).toMatchObject({ available: false, reasonCode: "whatsapp_not_connected" });
   });
 });
 

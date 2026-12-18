@@ -68,3 +68,12 @@ describe("búsqueda y orden", () => {
     expect(missingForDraft(v({}), { items: 3, needsRate: false }, "2026-12-16")).toEqual([]);
   });
 });
+
+describe("SPEC-011: entrega fallida (prueba independiente H-8)", () => {
+  it("una enviada cuyo mensaje no se entregó tiene como siguiente paso reintentar el envío", () => {
+    const sent = v({ status: "enviada", sentAt: now, delivery: { via: "correo", status: "fallido" } });
+    expect(toRow(q([sent]), now, true)!.next).toEqual({ kind: "reintentar", label: "Reintentar el envío", hint: "El correo no se entregó" });
+    expect(toRow(q([sent]), now, false)!.next.kind).toBe("responder");
+    expect(toRow(q([{ ...sent, delivery: { via: "whatsapp", status: "entregado" } }]), now, true)!.next.kind).toBe("responder");
+  });
+});

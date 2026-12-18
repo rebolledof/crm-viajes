@@ -453,7 +453,12 @@ export async function retryWhatsAppMessage(tx: Tx, userId: string, agencyId: str
   // SPEC-007 parte 2: también un correo que Gmail no aceptó.
   const via: ReplyVia = m.via === "correo" ? "correo" : "whatsapp";
   // SPEC-011: un envío de cotización que falló se reintenta con el mismo PDF y su asunto.
-  const subject = m.quoteVersionId && via === "correo" ? await quoteEmailSubjectFor(tx, agencyId, m.quoteVersionId) : null;
+  // En un hilo nuevo vale el asunto que escribió el asesor (quedó en la conversación).
+  let subject: string | null = null;
+  if (m.quoteVersionId && via === "correo") {
+    const [c] = await tx.select({ subject: conversations.subject }).from(conversations).where(and(eq(conversations.id, m.conversationId), eq(conversations.agencyId, agencyId)));
+    subject = c?.subject?.trim() || (await quoteEmailSubjectFor(tx, agencyId, m.quoteVersionId));
+  }
   const r = await replyConversation(tx, userId, agencyId, m.conversationId, { body: m.body, via, template: via === "whatsapp" ? template : undefined, quoteVersionId: m.quoteVersionId, subject });
   return { ...r, conversationId: m.conversationId };
 }

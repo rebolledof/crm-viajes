@@ -33,7 +33,7 @@ function opportunityLine(plan: NonNullable<QuoteSendView["plan"]>) {
     case "mueve":
       return <>El viaje pasa de «{plan.stageName}» a <strong>«{plan.target?.name}»</strong> y arrancan sus tareas automáticas.</>;
     case "ya_despues":
-      return <>El viaje sigue en «{plan.stageName}»: ya está en «Propuesta enviada» o después.</>;
+      return <>El viaje no cambia de etapa: sigue en «{plan.stageName}».</>;
     case "cerrada":
       return <>El viaje está cerrado («{plan.stageName}») y no cambia de etapa.</>;
     case "sin_etapa":
@@ -140,7 +140,7 @@ function SendFields({ view, extras }: { view: QuoteSendView; extras: SendQuoteEx
         {none && (
           <p className="flex gap-2 rounded bg-amber-50 p-2.5 text-amber-900" role="status">
             <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
-            <span>Por ahora no se puede mandar desde el CRM. {view.freeze ? "Puedes congelarla y mandar tú el PDF, como antes (abajo)." : "Puedes descargar el PDF y mandarlo tú (abajo)."}</span>
+            <span>{view.channels.every((c) => c.reasonCode === "gmail_not_connected" || c.reasonCode === "whatsapp_not_connected") ? "Esta agencia no tiene WhatsApp ni Gmail conectados." : "Por ahora no se puede mandar desde el CRM."} {view.freeze ? "Puedes congelarla y mandar tú el PDF, como antes (abajo)." : "Puedes descargar el PDF y mandarlo tú (abajo)."}</span>
           </p>
         )}
       </fieldset>

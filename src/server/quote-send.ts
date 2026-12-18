@@ -3,7 +3,7 @@
 // mensaje queda en la conversación de la Bandeja con su estado.
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { contacts, conversations, messages, opportunities, quoteItems, quoteVersionCosts, quoteVersions, quotes, whatsappTemplates } from "@/db/schema";
+import { contactPhones, contacts, conversations, messages, opportunities, quoteItems, quoteVersionCosts, quoteVersions, quotes, whatsappTemplates } from "@/db/schema";
 import { formatPhone } from "@/domain/phone";
 import {
   QUOTE_TEMPLATE_NAME,
@@ -130,6 +130,12 @@ async function loadVersion(tx: Tx, agencyId: string, versionId: string) {
  * Qué canales hay para mandar esta versión y cuál se recomienda (alcance 2). Desde la Bandeja se
  * pasa la conversación abierta: manda la del canal de esa conversación.
  */
+async function verifiedPhone(tx: Tx, contactId: string, e164: string | null): Promise<boolean> {
+  if (!e164) return false;
+  const [row] = await tx.select({ id: contactPhones.id }).from(contactPhones).where(and(eq(contactPhones.contactId, contactId), eq(contactPhones.e164, e164), eq(contactPhones.unverified, false)));
+  return !!row;
+}
+
 export async function quoteSendOptions(tx: Tx, userId: string, agencyId: string, versionId: string, opts: { conversationId?: string | null; now: Date }): Promise<QuoteSendView> {
   await requirePermission(tx, userId, agencyId, "quotes.write");
   await requirePermission(tx, userId, agencyId, "crm.write");
@@ -166,8 +172,12 @@ export async function quoteSendOptions(tx: Tx, userId: string, agencyId: string,
   const waConv = given?.channel === "whatsapp" ? given : (convs.find((c) => c.channel === "whatsapp") ?? null);
   let whatsapp: QuoteChannel;
   if (!waConv) whatsapp = unavailable("whatsapp", wa.mode === "apagado" ? "whatsapp_not_connected" : "quote_no_whatsapp_conversation");
+  else if (wa.mode === "apagado") whatsapp = unavailable("whatsapp", "whatsapp_not_connected", { conversationId: waConv.id, lastInboundAt: waConv.lastInboundAt });
   else if (wa.mode !== "simulador" || !waConv.simulated) whatsapp = unavailable("whatsapp", "quote_whatsapp_unavailable", { conversationId: waConv.id, lastInboundAt: waConv.lastInboundAt });
   else if (withdrawn("whatsapp")) whatsapp = unavailable("whatsapp", "whatsapp_blocked", { conversationId: waConv.id, lastInboundAt: waConv.lastInboundAt });
+  // La cotización lleva datos del cliente: no sale a un número que aún no se confirmó que sea suyo (AC-1108).
+  else if (waConv.identityStatus === "por_confirmar") whatsapp = unavailable("whatsapp", "quote_identity_unconfirmed", { conversationId: waConv.id, lastInboundAt: waConv.lastInboundAt });
+  else if (!(await verifiedPhone(tx, v.contactId, waConv.writtenPhone))) whatsapp = unavailable("whatsapp", "phone_unverified", { conversationId: waConv.id, lastInboundAt: waConv.lastInboundAt });
   else {
     const w = conversationWindow(waConv, opts.now);
     let template: QuoteChannel["template"] = null;
@@ -196,11 +206,16 @@ export async function quoteSendOptions(tx: Tx, userId: string, agencyId: string,
   }
 
   // Correo: con Gmail conectado. En el hilo del cliente si escribió por correo; si no, hilo nuevo.
+  // Una conversación de chat o formulario no lleva correos: se usa el hilo de correo del cliente o, si
+  // un envío anterior abrió uno nuevo que no salió, esa misma conversación (no se abre otra).
   const mailConv =
-    given && given.channel !== "whatsapp" ? given : (convs.find((c) => c.channel === "correo" && c.emailThreadId) ?? null);
+    given?.channel === "correo"
+      ? given
+      : (convs.find((c) => c.channel === "correo" && c.emailThreadId) ?? convs.find((c) => c.channel === "correo" && c.opportunityId === v.opportunityId) ?? null);
   let correo: QuoteChannel;
   if (!mail || mail.status === "desconectada") correo = unavailable("correo", "gmail_not_connected");
   else if (withdrawn("correo")) correo = unavailable("correo", "email_blocked");
+  else if (mailConv?.identityStatus === "por_confirmar") correo = unavailable("correo", "quote_identity_unconfirmed", { conversationId: mailConv.id });
   else {
     let to: string | null = null;
     let problem: ErrorCode | null = null;
@@ -319,10 +334,11 @@ export async function getQuoteDelivery(tx: Tx, userId: string, agencyId: string,
 
 /** Último envío de cada versión por el CRM (canal, estado y conversación), para Cotizaciones. */
 export async function quoteDeliveries(tx: Tx, agencyId: string, versionIds: string[]) {
-  if (!versionIds.length) return new Map<string, { via: QuoteVia; status: string | null; error: string | null; at: Date; conversationId: string; to: string | null }>();
+  if (!versionIds.length) return new Map<string, { messageId: string; via: QuoteVia; status: string | null; error: string | null; at: Date; conversationId: string; to: string | null }>();
   const rows = await tx
     .selectDistinctOn([messages.quoteVersionId], {
       versionId: messages.quoteVersionId,
+      messageId: messages.id,
       via: messages.via,
       status: messages.deliveryStatus,
       error: messages.deliveryError,
@@ -338,7 +354,7 @@ export async function quoteDeliveries(tx: Tx, agencyId: string, versionIds: stri
   return new Map(
     rows.map((r) => [
       r.versionId!,
-      { via: r.via as QuoteVia, status: r.status, error: r.error, at: r.at, conversationId: r.conversationId, to: r.via === "whatsapp" ? (r.phone ? formatPhone(r.phone) : null) : (r.email ?? null) },
+      { messageId: r.messageId, via: r.via as QuoteVia, status: r.status, error: r.error, at: r.at, conversationId: r.conversationId, to: r.via === "whatsapp" ? (r.phone ? formatPhone(r.phone) : null) : (r.email ?? null) },
     ]),
   );
 }

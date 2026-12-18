@@ -23,7 +23,7 @@ import { activeMembers } from "@/server/tasks";
 import { requireActiveAgency } from "@/server/session";
 import { Flash, fecha, fechaHora, formatDay, loadOr404, type SearchParams } from "../../crm-ui";
 import { ExternalSubmit, PendingButton, UnsavedGuard } from "@/components/unsaved-guard";
-import { createNextVersionAction } from "../../quote-actions";
+import { createNextVersionAction, retryQuoteDeliveryAction } from "../../quote-actions";
 import { EDITOR_FORM_ID, QuoteEditor, type CatalogOption } from "./editor";
 import { ClientAnswer, WinOffer } from "./send-panel";
 import { SendQuoteDialog, type SendQuoteExtras } from "../send-quote-dialog";
@@ -427,13 +427,23 @@ function DeliveryCard({ q, delivery, sendView, extras }: { q: Screen; delivery: 
             <Icon name="message" className="size-4" /> Ver en la Bandeja
           </Link>
         )}
+        {sendView && failed && delivery && (
+          // Reintenta el mismo mensaje (texto, PDF, conversación y asunto), como en la Bandeja.
+          <form action={retryQuoteDeliveryAction}>
+            <input type="hidden" name="versionId" value={q.version.id} />
+            <input type="hidden" name="messageId" value={delivery.messageId} />
+            <PendingButton className={buttonClass}>
+              <Icon name="repeat" className="size-4" /> Reintentar
+            </PendingButton>
+          </form>
+        )}
         {sendView && (
           <SendQuoteDialog
             view={sendView}
             extras={extras}
             from="cotizaciones"
-            triggerClassName={failed ? buttonClass : secondaryButtonClass}
-            trigger={<><Icon name="repeat" className="size-4" /> {failed ? "Reintentar" : delivery ? "Reenviar" : "Enviar desde el CRM"}</>}
+            triggerClassName={secondaryButtonClass}
+            trigger={<><Icon name={failed ? "send" : "repeat"} className="size-4" /> {failed ? "Cambiar canal o mensaje" : delivery ? "Reenviar" : "Enviar desde el CRM"}</>}
           />
         )}
       </div>

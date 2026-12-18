@@ -10,6 +10,7 @@ import { AppError, CODE_FIELDS, errorMessage, type ErrorCode } from "@/server/er
 import { createNextVersion, createQuote, decideQuoteVersion, saveCatalogService, saveDraftPart, sendQuoteVersion, updateQuoteSettings, type DraftItemInput, type DraftPart } from "@/server/quotes";
 import { requireActiveAgency } from "@/server/session";
 import { sendQuoteToClient } from "@/server/quote-send";
+import { retryWhatsAppMessage } from "@/server/inbox";
 import { isUuid } from "@/domain/params";
 
 const str = (fd: FormData, k: string) => fd.get(k)?.toString() ?? "";
@@ -175,8 +176,22 @@ export async function sendQuoteToClientAction(_prev: FormState, fd: FormData): P
   const flag = r.value.failed ? "error=quote_delivery_failed" : "ok=cotizacion_entregada";
   if (str(fd, "from") === "bandeja") {
     const f = str(fd, "f");
-    redirect(`/app/bandeja?${f ? `f=${encodeURIComponent(f)}&` : ""}c=${r.value.conversationId}&${flag}`);
+    redirect(`/app/bandeja?${f ? `f=${encodeURIComponent(f)}&` : ""}c=${r.value.conversationId}&${r.value.failed ? "error=quote_delivery_failed_here" : flag}`);
   }
+  redirect(`${quotePath(versionId)}?${flag}#envio`);
+}
+
+/**
+ * SPEC-011: "Reintentar" desde la cotización vuelve a mandar el mismo mensaje que no se entregó (mismo
+ * texto, PDF, conversación y asunto), como el botón de la Bandeja. No abre otra conversación.
+ */
+export async function retryQuoteDeliveryAction(fd: FormData): Promise<void> {
+  const { user, agencyId, db } = await ctx();
+  const versionId = str(fd, "versionId");
+  const r = await run(() => withUser(db, user, (tx) => retryWhatsAppMessage(tx, user.id, agencyId, str(fd, "messageId"))));
+  revalidatePath(quotePath(versionId));
+  revalidatePath("/app/bandeja");
+  const flag = !r.ok ? `error=${r.code}` : r.value.failed ? "error=quote_delivery_failed" : "ok=cotizacion_entregada";
   redirect(`${quotePath(versionId)}?${flag}#envio`);
 }
 

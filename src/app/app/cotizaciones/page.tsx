@@ -222,7 +222,7 @@ function StatusCell({ r }: { r: QuoteRow }) {
 }
 
 function nextHref(r: QuoteRow): string {
-  return r.next.kind === "viaje" ? `/app/oportunidades/${r.opportunityId}` : r.next.kind === "responder" ? `/app/cotizaciones/${r.main.id}#respuesta` : `/app/cotizaciones/${r.main.id}`;
+  return r.next.kind === "viaje" ? `/app/oportunidades/${r.opportunityId}` : r.next.kind === "responder" ? `/app/cotizaciones/${r.main.id}#respuesta` : r.next.kind === "reintentar" ? `/app/cotizaciones/${r.main.id}#envio` : `/app/cotizaciones/${r.main.id}`;
 }
 
 function NextCell({ r }: { r: QuoteRow }) {
